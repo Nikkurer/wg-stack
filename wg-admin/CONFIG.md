@@ -6,7 +6,7 @@
 
 ### 1. Параметры командной строки
 
-Сервис поддерживает три параметра:
+Сервис поддерживает параметры:
 
 ```bash
 wg-admin [flags]
@@ -14,6 +14,8 @@ wg-admin [flags]
 Flags:
   -socket string
         Unix socket path (default "/var/run/wg-admin.sock")
+  -socket-group string
+        Group name for Unix socket access (optional; sets socket mode 0660 and chown root:group)
   -config-dir string
         Configuration directory (default "/etc/wireguard/wg-admin")
   -interface string

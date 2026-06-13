@@ -45,16 +45,21 @@ sudo cp wg-admin.service.example /etc/systemd/system/wg-admin.service
 3. Создайте необходимые директории (опционально, создаются автоматически):
 ```bash
 sudo mkdir -p /etc/wireguard/wg-admin/{peers,interfaces,metadata,backups}
-sudo chmod 755 /etc/wireguard/wg-admin
+sudo chmod 750 /etc/wireguard/wg-admin
 ```
 
 **Примечание:** Директории создаются автоматически при первом запуске сервиса.
 
-4. Настройте права на сокет (опционально, для доступа из Docker):
+4. Настройте права на сокет (рекомендуется для доступа из Docker):
 ```bash
 sudo groupadd wg-admin
-sudo chown root:wg-admin /var/run/wg-admin.sock
-sudo chmod 660 /var/run/wg-admin.sock
+sudo systemctl start wg-admin   # сокет создаётся с правами 0660
+sudo chown root:wg-admin /var/run/wg-admin.sock   # если не используется -socket-group
+```
+
+Или укажите группу при запуске:
+```bash
+wg-admin -socket-group wg-admin
 ```
 
 5. Запустите сервис:
@@ -74,6 +79,8 @@ wg-admin [flags]
 Flags:
   -socket string
         Unix socket path (default "/var/run/wg-admin.sock")
+  -socket-group string
+        Group name for Unix socket access (optional)
   -config-dir string
         Configuration directory (default "/etc/wireguard/wg-admin")
   -interface string

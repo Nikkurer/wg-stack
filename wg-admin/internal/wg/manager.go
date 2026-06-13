@@ -235,7 +235,7 @@ func (m *Manager) parsePeerLine(line string) *PeerStatus {
 // CreateBackup creates a backup of the current configuration
 func (m *Manager) CreateBackup() (string, error) {
 	backupDir := filepath.Join(m.configDir, "backups")
-	if err := os.MkdirAll(backupDir, 0755); err != nil {
+	if err := os.MkdirAll(backupDir, 0750); err != nil {
 		return "", fmt.Errorf("failed to create backup directory: %w", err)
 	}
 
@@ -253,7 +253,7 @@ func (m *Manager) CreateBackup() (string, error) {
 	}
 
 	// Write backup
-	if err := os.WriteFile(backupPath, data, 0644); err != nil {
+	if err := os.WriteFile(backupPath, data, 0600); err != nil {
 		return "", fmt.Errorf("failed to write backup: %w", err)
 	}
 

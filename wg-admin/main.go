@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -26,6 +28,7 @@ const (
 
 func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "Unix socket path")
+	socketGroup := flag.String("socket-group", "", "Group name for Unix socket access (optional)")
 	configDir := flag.String("config-dir", defaultConfigDir, "Configuration directory")
 	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
 	flag.Parse()
@@ -34,7 +37,7 @@ func main() {
 	logger := logger.NewLogger()
 
 	// Ensure config directory exists
-	if err := os.MkdirAll(*configDir, 0755); err != nil {
+	if err := os.MkdirAll(*configDir, 0750); err != nil {
 		logger.Fatal("Failed to create config directory", "error", err)
 	}
 
@@ -46,7 +49,7 @@ func main() {
 		filepath.Join(*configDir, "backups"),
 	}
 	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0750); err != nil {
 			logger.Fatal("Failed to create directory", "dir", dir, "error", err)
 		}
 	}
@@ -94,12 +97,22 @@ func main() {
 		logger.Fatal("Failed to create Unix socket", "error", err)
 	}
 
-	// Set socket permissions (will be done after server starts)
-	defer func() {
-		if err := os.Chmod(*socketPath, 0660); err != nil {
-			logger.Error("Failed to set socket permissions", "error", err)
+	if err := os.Chmod(*socketPath, 0660); err != nil {
+		logger.Fatal("Failed to set socket permissions", "error", err)
+	}
+	if *socketGroup != "" {
+		group, err := user.LookupGroup(*socketGroup)
+		if err != nil {
+			logger.Fatal("Failed to lookup socket group", "group", *socketGroup, "error", err)
 		}
-	}()
+		gid, err := strconv.Atoi(group.Gid)
+		if err != nil {
+			logger.Fatal("Failed to parse socket group id", "group", *socketGroup, "error", err)
+		}
+		if err := os.Chown(*socketPath, 0, gid); err != nil {
+			logger.Fatal("Failed to set socket group", "group", *socketGroup, "error", err)
+		}
+	}
 
 	logger.Info("Starting wg-admin service",
 		"socket", *socketPath,

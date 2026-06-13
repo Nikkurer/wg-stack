@@ -4,7 +4,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // ValidatePublicKey checks if the public key is valid (Base64, 44 characters)
@@ -16,6 +18,10 @@ func ValidatePublicKey(key string) error {
 	// WireGuard public keys are exactly 32 bytes, base64 encoded = 44 characters
 	if len(key) != 44 {
 		return fmt.Errorf("public key must be 44 characters long, got %d", len(key))
+	}
+
+	if strings.Contains(key, "/") {
+		return fmt.Errorf("public key must not contain '/'")
 	}
 
 	// Try to decode as base64
@@ -64,38 +70,63 @@ func ValidateAllowedIPs(allowedIPs []string) error {
 	return nil
 }
 
-// ValidateEndpoint validates endpoint format (host:port)
+// SanitizeConfigValue rejects values that must not appear in WireGuard config files.
+func SanitizeConfigValue(s string) error {
+	for _, r := range s {
+		if r == '\n' || r == '\r' || r == '\t' || unicode.IsControl(r) {
+			return fmt.Errorf("value contains invalid control characters")
+		}
+	}
+	return nil
+}
+
+// ValidateEndpoint validates endpoint format (host:port or [ipv6]:port)
 func ValidateEndpoint(endpoint string) error {
 	if endpoint == "" {
 		return nil // Optional field
 	}
 
-	parts := strings.Split(endpoint, ":")
-	if len(parts) != 2 {
-		return fmt.Errorf("endpoint must be in format host:port")
+	if err := SanitizeConfigValue(endpoint); err != nil {
+		return fmt.Errorf("invalid endpoint: %w", err)
 	}
 
-	host := parts[0]
-	port := parts[1]
+	host, port, err := splitEndpointHostPort(endpoint)
+	if err != nil {
+		return err
+	}
 
 	if host == "" {
 		return fmt.Errorf("endpoint host cannot be empty")
 	}
 
-	// Validate host (IP or hostname)
 	if net.ParseIP(host) == nil {
-		// Not an IP, check if it's a valid hostname
 		if len(host) > 253 {
 			return fmt.Errorf("endpoint hostname too long")
 		}
 	}
 
-	// Validate port
-	if port == "" {
-		return fmt.Errorf("endpoint port cannot be empty")
+	portNum, err := strconv.Atoi(port)
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return fmt.Errorf("endpoint port must be between 1 and 65535")
 	}
 
 	return nil
+}
+
+func splitEndpointHostPort(endpoint string) (string, string, error) {
+	if strings.HasPrefix(endpoint, "[") {
+		idx := strings.LastIndex(endpoint, "]:")
+		if idx == -1 {
+			return "", "", fmt.Errorf("endpoint must be in format [ipv6]:port")
+		}
+		return endpoint[1:idx], endpoint[idx+2:], nil
+	}
+
+	parts := strings.Split(endpoint, ":")
+	if len(parts) != 2 {
+		return "", "", fmt.Errorf("endpoint must be in format host:port")
+	}
+	return parts[0], parts[1], nil
 }
 
 // CheckIPOverlap checks if two CIDR ranges overlap.
@@ -141,4 +172,3 @@ func ValidatePersistentKeepalive(keepalive *int) error {
 
 	return nil
 }
-

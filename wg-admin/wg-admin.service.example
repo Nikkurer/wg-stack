@@ -21,6 +21,10 @@ ExecStart=/usr/local/bin/wg-admin
 User=root
 Group=root
 RuntimeDirectory=wg-admin
+RuntimeDirectoryMode=0750
+
+# Ограничить доступ к сокету группой (раскомментируйте и укажите -socket-group):
+# ExecStart=/usr/local/bin/wg-admin -socket-group wg-admin
 
 # Переменные окружения (если нужно)
 # Environment="WG_ADMIN_SOCKET=/var/run/wg-admin.sock"

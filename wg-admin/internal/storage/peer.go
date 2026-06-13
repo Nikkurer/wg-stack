@@ -36,7 +36,7 @@ func (s *PeerStorage) Save(peer *Peer) error {
 		return fmt.Errorf("failed to marshal peer: %w", err)
 	}
 
-	if err := os.WriteFile(filename, data, 0644); err != nil {
+	if err := os.WriteFile(filename, data, 0600); err != nil {
 		return fmt.Errorf("failed to write peer file: %w", err)
 	}
 

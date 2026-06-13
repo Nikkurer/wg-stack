@@ -224,12 +224,25 @@ func TestValidateEndpoint(t *testing.T) {
 	}
 }
 
-func TestValidateEndpoint_NewlinePassesValidationBaseline(t *testing.T) {
-	// Baseline for pre-refactoring: newline in endpoint currently passes validation.
-	// Phase 1 security hardening should reject this and update this test.
+func TestValidateEndpoint_NewlineRejected(t *testing.T) {
 	endpoint := "evil.example.com\n[Peer]\nPublicKey = injected:51820"
-	if err := ValidateEndpoint(endpoint); err != nil {
-		t.Fatalf("baseline expectation: newline endpoint passes validation, got error: %v", err)
+	if err := ValidateEndpoint(endpoint); err == nil {
+		t.Fatal("expected newline in endpoint to be rejected")
+	}
+}
+
+func TestValidateEndpoint_IPv6(t *testing.T) {
+	if err := ValidateEndpoint("[2001:db8::1]:51820"); err != nil {
+		t.Errorf("ValidateEndpoint() error = %v, want nil", err)
+	}
+}
+
+func TestValidateEndpoint_InvalidPort(t *testing.T) {
+	if err := ValidateEndpoint("example.com:0"); err == nil {
+		t.Fatal("expected port 0 to be rejected")
+	}
+	if err := ValidateEndpoint("example.com:70000"); err == nil {
+		t.Fatal("expected port 70000 to be rejected")
 	}
 }
 
