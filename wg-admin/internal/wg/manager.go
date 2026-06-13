@@ -1,6 +1,7 @@
 package wg
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -57,7 +58,11 @@ func NewManagerWithOptions(interfaceName, configDir, systemConfigDir string, max
 	}
 }
 
-func (m *Manager) runCommand(action string, cmd *exec.Cmd) error {
+func (m *Manager) runCommand(action, name string, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, name, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		m.logger.Error(action+" failed", "error", err, "output", string(output))
@@ -69,8 +74,7 @@ func (m *Manager) runCommand(action string, cmd *exec.Cmd) error {
 // ApplyConfig applies configuration using wg syncconf
 func (m *Manager) ApplyConfig(configPath string) error {
 	m.logger.Info("Applying WireGuard configuration", "interface", m.interfaceName, "config", configPath)
-	cmd := exec.Command("wg", "syncconf", m.interfaceName, configPath)
-	if err := m.runCommand("wg syncconf", cmd); err != nil {
+	if err := m.runCommand("wg syncconf", "wg", "syncconf", m.interfaceName, configPath); err != nil {
 		return err
 	}
 	m.logger.Info("Configuration applied successfully")
@@ -80,8 +84,7 @@ func (m *Manager) ApplyConfig(configPath string) error {
 // ReloadInterface reloads the interface using systemctl
 func (m *Manager) ReloadInterface() error {
 	m.logger.Info("Reloading WireGuard interface", "interface", m.interfaceName)
-	cmd := exec.Command("systemctl", "reload", fmt.Sprintf("wg-quick@%s", m.interfaceName))
-	if err := m.runCommand("systemctl reload", cmd); err != nil {
+	if err := m.runCommand("systemctl reload", "systemctl", "reload", fmt.Sprintf("wg-quick@%s", m.interfaceName)); err != nil {
 		return err
 	}
 	m.logger.Info("Interface reloaded successfully")
@@ -91,8 +94,7 @@ func (m *Manager) ReloadInterface() error {
 // RestartInterface restarts the interface
 func (m *Manager) RestartInterface() error {
 	m.logger.Info("Restarting WireGuard interface", "interface", m.interfaceName)
-	cmd := exec.Command("systemctl", "restart", fmt.Sprintf("wg-quick@%s", m.interfaceName))
-	if err := m.runCommand("systemctl restart", cmd); err != nil {
+	if err := m.runCommand("systemctl restart", "systemctl", "restart", fmt.Sprintf("wg-quick@%s", m.interfaceName)); err != nil {
 		return err
 	}
 	m.logger.Info("Interface restarted successfully")
@@ -102,8 +104,7 @@ func (m *Manager) RestartInterface() error {
 // UpInterface brings the interface up
 func (m *Manager) UpInterface() error {
 	m.logger.Info("Bringing WireGuard interface up", "interface", m.interfaceName)
-	cmd := exec.Command("wg-quick", "up", m.interfaceName)
-	if err := m.runCommand("wg-quick up", cmd); err != nil {
+	if err := m.runCommand("wg-quick up", "wg-quick", "up", m.interfaceName); err != nil {
 		return err
 	}
 	m.logger.Info("Interface brought up successfully")
@@ -113,8 +114,7 @@ func (m *Manager) UpInterface() error {
 // DownInterface brings the interface down
 func (m *Manager) DownInterface() error {
 	m.logger.Info("Bringing WireGuard interface down", "interface", m.interfaceName)
-	cmd := exec.Command("wg-quick", "down", m.interfaceName)
-	if err := m.runCommand("wg-quick down", cmd); err != nil {
+	if err := m.runCommand("wg-quick down", "wg-quick", "down", m.interfaceName); err != nil {
 		return err
 	}
 	m.logger.Info("Interface brought down successfully")

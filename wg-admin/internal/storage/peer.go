@@ -42,7 +42,7 @@ func legacyPeerFilePath(peersDir, publicKey string) string {
 
 func (s *PeerStorage) Save(peer *Peer) error {
 	filename := peerFilePath(s.peersDir, peer.PublicKey)
-	data, err := json.MarshalIndent(peer, "", "  ")
+	data, err := json.Marshal(peer)
 	if err != nil {
 		return fmt.Errorf("failed to marshal peer: %w", err)
 	}
