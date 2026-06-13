@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -12,9 +13,11 @@ import (
 )
 
 type Manager struct {
-	interfaceName string
-	configDir     string
-	logger        *logger.Logger
+	interfaceName   string
+	configDir       string
+	systemConfigDir string
+	maxBackups      int
+	logger          *logger.Logger
 }
 
 type PeerStatus struct {
@@ -35,10 +38,22 @@ type InterfaceStatus struct {
 }
 
 func NewManager(interfaceName, configDir string, logger *logger.Logger) *Manager {
+	return NewManagerWithOptions(interfaceName, configDir, "/etc/wireguard", 20, logger)
+}
+
+func NewManagerWithOptions(interfaceName, configDir, systemConfigDir string, maxBackups int, logger *logger.Logger) *Manager {
+	if systemConfigDir == "" {
+		systemConfigDir = "/etc/wireguard"
+	}
+	if maxBackups <= 0 {
+		maxBackups = 20
+	}
 	return &Manager{
-		interfaceName: interfaceName,
-		configDir:     configDir,
-		logger:        logger,
+		interfaceName:   interfaceName,
+		configDir:       configDir,
+		systemConfigDir: systemConfigDir,
+		maxBackups:      maxBackups,
+		logger:          logger,
 	}
 }
 
@@ -220,7 +235,7 @@ func (m *Manager) CreateBackup() (string, error) {
 		return "", fmt.Errorf("failed to create backup directory: %w", err)
 	}
 
-	configPath := fmt.Sprintf("/etc/wireguard/%s.conf", m.interfaceName)
+	configPath := filepath.Join(m.systemConfigDir, m.interfaceName+".conf")
 	backupPath := filepath.Join(backupDir, fmt.Sprintf("%s.conf-%s", m.interfaceName, time.Now().Format("20060102-150405")))
 
 	data, err := os.ReadFile(configPath)
@@ -235,6 +250,57 @@ func (m *Manager) CreateBackup() (string, error) {
 		return "", fmt.Errorf("failed to write backup: %w", err)
 	}
 
+	if err := m.pruneOldBackups(backupDir); err != nil {
+		m.logger.Error("Failed to prune old backups", "error", err)
+	}
+
 	m.logger.Info("Backup created", "backup", backupPath)
 	return backupPath, nil
+}
+
+func (m *Manager) pruneOldBackups(backupDir string) error {
+	entries, err := os.ReadDir(backupDir)
+	if err != nil {
+		return err
+	}
+
+	type backupEntry struct {
+		name string
+	}
+	var backups []backupEntry
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		backups = append(backups, backupEntry{name: entry.Name()})
+	}
+
+	if len(backups) <= m.maxBackups {
+		return nil
+	}
+
+	type namedInfo struct {
+		name    string
+		modTime time.Time
+	}
+	var infos []namedInfo
+	for _, backup := range backups {
+		info, err := os.Stat(filepath.Join(backupDir, backup.name))
+		if err != nil {
+			continue
+		}
+		infos = append(infos, namedInfo{name: backup.name, modTime: info.ModTime()})
+	}
+
+	sort.Slice(infos, func(i, j int) bool {
+		return infos[i].modTime.After(infos[j].modTime)
+	})
+
+	for _, old := range infos[m.maxBackups:] {
+		if err := os.Remove(filepath.Join(backupDir, old.name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+
+	return nil
 }

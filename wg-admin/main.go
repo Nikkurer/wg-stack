@@ -21,15 +21,19 @@ import (
 )
 
 const (
-	defaultSocketPath = "/var/run/wg-admin.sock"
-	defaultConfigDir  = "/etc/wireguard/wg-admin"
-	defaultInterface  = "wg0"
+	defaultSocketPath       = "/var/run/wg-admin.sock"
+	defaultConfigDir        = "/etc/wireguard/wg-admin"
+	defaultSystemConfigDir  = "/etc/wireguard"
+	defaultInterface        = "wg0"
+	defaultBackupRetain     = 20
 )
 
 func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "Unix socket path")
 	socketGroup := flag.String("socket-group", "", "Group name for Unix socket access (optional)")
 	configDir := flag.String("config-dir", defaultConfigDir, "Configuration directory")
+	systemConfigDir := flag.String("system-config-dir", defaultSystemConfigDir, "WireGuard system config directory")
+	backupRetain := flag.Int("backup-retain", defaultBackupRetain, "Maximum number of config backups to keep")
 	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
 	flag.Parse()
 
@@ -58,10 +62,9 @@ func main() {
 	peerStorage := storage.NewPeerStorage(filepath.Join(*configDir, "peers"), logger)
 
 	// Initialize WireGuard manager
-	wgManager := wg.NewManager(*interfaceName, *configDir, logger)
+	wgManager := wg.NewManagerWithOptions(*interfaceName, *configDir, *systemConfigDir, *backupRetain, logger)
 
-	// Initialize config manager
-	configManager := config.NewManager(*configDir, *interfaceName, peerStorage, wgManager, logger)
+	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger)
 
 	// Initialize API handlers
 	apiHandler := api.NewHandler(configManager, wgManager, peerStorage, logger)

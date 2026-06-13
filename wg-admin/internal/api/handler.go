@@ -269,7 +269,7 @@ func (h *Handler) ReloadInterface(w http.ResponseWriter, r *http.Request) {
 	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if err := h.wgManager.ReloadInterface(); err != nil {
+	if err := h.configManager.ApplyConfig(); err != nil {
 		h.writeInternalError(w, "Failed to reload interface", err)
 		return
 	}

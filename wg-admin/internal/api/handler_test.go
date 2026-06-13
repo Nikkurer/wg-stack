@@ -530,10 +530,10 @@ func TestHandler_ReloadInterface_Error(t *testing.T) {
 	logger := logger.NewLogger()
 	tmpDir := t.TempDir()
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
-	wgManager := &mockWGManager{
-		reloadErr: &mockError{message: "reload error"},
+	wgManager := &mockWGManager{}
+	configManager := &mockConfigManager{
+		applyConfigErr: &mockError{message: "reload error"},
 	}
-	configManager := &mockConfigManager{}
 	handler := NewHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/reload", nil)
