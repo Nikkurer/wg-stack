@@ -65,3 +65,8 @@ func PeerCredFromContext(ctx context.Context) (PeerCred, bool) {
 	cred, ok := ctx.Value(peerCredContextKey).(PeerCred)
 	return cred, ok
 }
+
+// ContextWithPeerCred attaches peer credentials to a context (used in tests and by ConnContextWithPeerCred).
+func ContextWithPeerCred(ctx context.Context, cred PeerCred) context.Context {
+	return context.WithValue(ctx, peerCredContextKey, cred)
+}

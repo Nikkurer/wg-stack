@@ -13,10 +13,10 @@ import (
 type PeerService struct {
 	configManager config.ConfigManagerInterface
 	wgManager     wg.WGManagerInterface
-	peerStorage   *storage.PeerStorage
+	peerStorage   storage.Store
 }
 
-func NewPeerService(configManager config.ConfigManagerInterface, wgManager wg.WGManagerInterface, peerStorage *storage.PeerStorage) *PeerService {
+func NewPeerService(configManager config.ConfigManagerInterface, wgManager wg.WGManagerInterface, peerStorage storage.Store) *PeerService {
 	return &PeerService{
 		configManager: configManager,
 		wgManager:     wgManager,

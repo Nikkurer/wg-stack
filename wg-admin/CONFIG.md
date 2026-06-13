@@ -18,6 +18,12 @@ Flags:
         Group name for Unix socket access (optional; sets socket mode 0660 and chown root:group)
   -config-dir string
         Configuration directory (default "/etc/wireguard/wg-admin")
+  -system-config-dir string
+        WireGuard system config directory (default "/etc/wireguard")
+  -backup-retain int
+        Maximum number of config backups to keep (default 20)
+  -allowed-uids string
+        Comma-separated list of UIDs allowed to call mutating API endpoints (empty = no restriction)
   -interface string
         WireGuard interface name (default "wg0")
 ```

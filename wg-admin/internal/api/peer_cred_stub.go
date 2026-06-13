@@ -13,10 +13,19 @@ type PeerCred struct {
 	GID int
 }
 
+type peerCredContextKeyType struct{}
+
+var peerCredContextKey = peerCredContextKeyType{}
+
 func ConnContextWithPeerCred(ctx context.Context, c net.Conn) context.Context {
 	return ctx
 }
 
+func ContextWithPeerCred(ctx context.Context, cred PeerCred) context.Context {
+	return context.WithValue(ctx, peerCredContextKey, cred)
+}
+
 func PeerCredFromContext(ctx context.Context) (PeerCred, bool) {
-	return PeerCred{}, false
+	cred, ok := ctx.Value(peerCredContextKey).(PeerCred)
+	return cred, ok
 }

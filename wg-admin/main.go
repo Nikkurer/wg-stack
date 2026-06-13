@@ -35,6 +35,7 @@ func main() {
 	configDir := flag.String("config-dir", defaultConfigDir, "Configuration directory")
 	systemConfigDir := flag.String("system-config-dir", defaultSystemConfigDir, "WireGuard system config directory")
 	backupRetain := flag.Int("backup-retain", defaultBackupRetain, "Maximum number of config backups to keep")
+	allowedUIDs := flag.String("allowed-uids", "", "Comma-separated list of UIDs allowed to call mutating API endpoints")
 	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
 	flag.Parse()
 
@@ -74,15 +75,16 @@ func main() {
 	apiHandler := api.NewHandler(peerService, logger)
 
 	// Setup HTTP server
+	allowed := api.ParseAllowedUIDs(*allowedUIDs)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/peer/add", apiHandler.AddPeer)
-	mux.HandleFunc("/peer/remove", apiHandler.RemovePeer)
-	mux.HandleFunc("/peer/update", apiHandler.UpdatePeer)
+	mux.HandleFunc("/peer/add", api.RequireAllowedUID(allowed, logger, apiHandler.AddPeer))
+	mux.HandleFunc("/peer/remove", api.RequireAllowedUID(allowed, logger, apiHandler.RemovePeer))
+	mux.HandleFunc("/peer/update", api.RequireAllowedUID(allowed, logger, apiHandler.UpdatePeer))
 	mux.HandleFunc("/peer/list", apiHandler.ListPeers)
-	mux.HandleFunc("/interface/reload", apiHandler.ReloadInterface)
-	mux.HandleFunc("/interface/restart", apiHandler.RestartInterface)
-	mux.HandleFunc("/interface/up", apiHandler.UpInterface)
-	mux.HandleFunc("/interface/down", apiHandler.DownInterface)
+	mux.HandleFunc("/interface/reload", api.RequireAllowedUID(allowed, logger, apiHandler.ReloadInterface))
+	mux.HandleFunc("/interface/restart", api.RequireAllowedUID(allowed, logger, apiHandler.RestartInterface))
+	mux.HandleFunc("/interface/up", api.RequireAllowedUID(allowed, logger, apiHandler.UpInterface))
+	mux.HandleFunc("/interface/down", api.RequireAllowedUID(allowed, logger, apiHandler.DownInterface))
 	mux.HandleFunc("/interface/status", apiHandler.InterfaceStatus)
 
 	server := &http.Server{
