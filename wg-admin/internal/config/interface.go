@@ -7,6 +7,7 @@ type ConfigManagerInterface interface {
 	AddPeer(peer *storage.Peer) error
 	RemovePeer(publicKey string) error
 	UpdatePeer(peer *storage.Peer) error
+	UpdatePeerFields(publicKey string, patch PeerPatch) error
 	GenerateConfig() (string, error)
 	ApplyConfig() error
 }

@@ -85,6 +85,10 @@ func (m *mockConfigManager) UpdatePeer(peer *storage.Peer) error {
 	return m.updatePeerErr
 }
 
+func (m *mockConfigManager) UpdatePeerFields(publicKey string, patch config.PeerPatch) error {
+	return m.updatePeerErr
+}
+
 func (m *mockConfigManager) GenerateConfig() (string, error) {
 	if m.generateErr != nil {
 		return "", m.generateErr
@@ -343,17 +347,13 @@ func TestHandler_UpdatePeer(t *testing.T) {
 }
 
 func TestHandler_UpdatePeer_NotFound(t *testing.T) {
-	logger := logger.NewLogger()
-	tmpDir := t.TempDir()
-	peerStorage := storage.NewPeerStorage(tmpDir, logger)
-	wgManager := &mockWGManager{}
-	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler, _ := setupHandlerWithRealConfig(t)
 
 	publicKey := generateValidPublicKey()
+	allowedIPs := []string{"10.8.0.3/32"}
 	reqBody := UpdatePeerRequest{
 		PublicKey:  publicKey,
-		AllowedIPs: []string{"10.8.0.3/32"},
+		AllowedIPs: allowedIPs,
 	}
 
 	body, _ := json.Marshal(reqBody)
@@ -616,7 +616,8 @@ func setupHandlerWithRealConfig(t *testing.T) (*Handler, *storage.PeerStorage) {
 	log := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, log)
 	wgManager := &mockWGManager{}
-	configManager := config.NewManager(tmpDir, "wg0", peerStorage, wgManager, log)
+	systemDir := filepath.Join(tmpDir, "system")
+	configManager := config.NewManagerWithPaths(tmpDir, systemDir, "wg0", peerStorage, wgManager, log)
 	return NewHandler(configManager, wgManager, peerStorage, log), peerStorage
 }
 
@@ -631,9 +632,10 @@ func TestHandler_UpdatePeer_Endpoint(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 
+	endpoint := "203.0.113.1:51820"
 	reqBody := UpdatePeerRequest{
 		PublicKey: publicKey,
-		Endpoint:  "203.0.113.1:51820",
+		Endpoint:  &endpoint,
 	}
 	body, _ := json.Marshal(reqBody)
 	req := httptest.NewRequest(http.MethodPost, "/peer/update", bytes.NewReader(body))
@@ -665,9 +667,10 @@ func TestHandler_UpdatePeer_Description(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 
+	description := "updated label"
 	reqBody := UpdatePeerRequest{
 		PublicKey:   publicKey,
-		Description: "updated label",
+		Description: &description,
 	}
 	body, _ := json.Marshal(reqBody)
 	req := httptest.NewRequest(http.MethodPost, "/peer/update", bytes.NewReader(body))
@@ -734,9 +737,10 @@ func TestHandler_UpdatePeer_InvalidEndpoint(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 
+	endpoint := "invalid-endpoint"
 	reqBody := UpdatePeerRequest{
 		PublicKey: publicKey,
-		Endpoint:  "invalid-endpoint",
+		Endpoint:  &endpoint,
 	}
 	body, _ := json.Marshal(reqBody)
 	req := httptest.NewRequest(http.MethodPost, "/peer/update", bytes.NewReader(body))
@@ -759,7 +763,7 @@ func TestHandler_UpdatePeer_ConfigError(t *testing.T) {
 	log := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, log)
 	wgManager := &mockWGManager{applyConfigErr: &mockError{message: "apply failed"}}
-	configManager := config.NewManager(tmpDir, "wg0", peerStorage, wgManager, log)
+	configManager := config.NewManagerWithPaths(tmpDir, filepath.Join(tmpDir, "system"), "wg0", peerStorage, wgManager, log)
 	handler := NewHandler(configManager, wgManager, peerStorage, log)
 
 	publicKey := generateValidPublicKey()
@@ -770,9 +774,10 @@ func TestHandler_UpdatePeer_ConfigError(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 
+	description := "trigger update"
 	reqBody := UpdatePeerRequest{
 		PublicKey:   publicKey,
-		Description: "trigger update",
+		Description: &description,
 	}
 	body, _ := json.Marshal(reqBody)
 	req := httptest.NewRequest(http.MethodPost, "/peer/update", bytes.NewReader(body))

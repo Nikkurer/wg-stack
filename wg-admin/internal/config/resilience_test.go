@@ -25,7 +25,7 @@ func TestResilience_BrokenConfig(t *testing.T) {
 		applyConfigErr: fmt.Errorf("invalid config: syntax error"),
 	}
 	
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -55,7 +55,7 @@ func TestResilience_InvalidCIDR(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	// This test is more about validation, but we can test that invalid configs
 	// don't get applied. The actual validation happens in the API layer.
@@ -103,7 +103,7 @@ func TestResilience_ConfigRollback(t *testing.T) {
 	
 	// First add a peer successfully
 	wgManager1 := &mockWGManager{}
-	configManager1 := NewManager(tmpDir, "wg0", peerStorage, wgManager1, logger)
+	configManager1 := newTestManager(t, tmpDir, peerStorage, wgManager1, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -124,7 +124,7 @@ func TestResilience_ConfigRollback(t *testing.T) {
 	wgManager2 := &mockWGManager{
 		applyConfigErr: fmt.Errorf("config application failed"),
 	}
-	configManager2 := NewManager(tmpDir, "wg0", peerStorage, wgManager2, logger)
+	configManager2 := newTestManager(t, tmpDir, peerStorage, wgManager2, logger)
 
 	// Try to update peer - should fail and rollback
 	peer.AllowedIPs = []string{"10.8.0.3/32"}
@@ -156,7 +156,7 @@ func TestResilience_RemovePeerRollback(t *testing.T) {
 	
 	// Add a peer first
 	wgManager1 := &mockWGManager{}
-	configManager1 := NewManager(tmpDir, "wg0", peerStorage, wgManager1, logger)
+	configManager1 := newTestManager(t, tmpDir, peerStorage, wgManager1, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -172,7 +172,7 @@ func TestResilience_RemovePeerRollback(t *testing.T) {
 	wgManager2 := &mockWGManager{
 		applyConfigErr: fmt.Errorf("config application failed"),
 	}
-	configManager2 := NewManager(tmpDir, "wg0", peerStorage, wgManager2, logger)
+	configManager2 := newTestManager(t, tmpDir, peerStorage, wgManager2, logger)
 
 	// Try to remove peer - should fail and rollback
 	if err := configManager2.RemovePeer(publicKey); err == nil {

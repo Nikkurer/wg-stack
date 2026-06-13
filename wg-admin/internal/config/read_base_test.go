@@ -16,6 +16,7 @@ func setupConfigManager(t *testing.T) (*Manager, string) {
 	tmpDir := t.TempDir()
 	peersDir := filepath.Join(tmpDir, "peers")
 	interfacesDir := filepath.Join(tmpDir, "interfaces")
+	systemConfigDir := filepath.Join(tmpDir, "system")
 	if err := os.MkdirAll(peersDir, 0755); err != nil {
 		t.Fatalf("MkdirAll peers: %v", err)
 	}
@@ -26,7 +27,7 @@ func setupConfigManager(t *testing.T) (*Manager, string) {
 	log := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, log)
 	wgManager := &mockWGManager{}
-	return NewManager(tmpDir, "wg0", peerStorage, wgManager, log), tmpDir
+	return NewManagerWithPaths(tmpDir, systemConfigDir, "wg0", peerStorage, wgManager, log), tmpDir
 }
 
 func TestManager_readBaseConfig_FromBaseConf(t *testing.T) {

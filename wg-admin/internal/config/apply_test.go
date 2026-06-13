@@ -42,7 +42,7 @@ func TestManager_ApplyConfig_InvokesBackupAndApply(t *testing.T) {
 	log := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, log)
 	wgManager := &trackingWGManager{}
-	manager := NewManager(tmpDir, "wg0", peerStorage, wgManager, log)
+	manager := NewManagerWithPaths(tmpDir, filepath.Join(tmpDir, "system"), "wg0", peerStorage, wgManager, log)
 
 	if err := manager.ApplyConfig(); err != nil {
 		t.Fatalf("ApplyConfig() error = %v", err)
@@ -58,12 +58,13 @@ func TestManager_ApplyConfig_InvokesBackupAndApply(t *testing.T) {
 		t.Fatal("ApplyConfig should receive generated config path")
 	}
 
-	if _, err := os.Stat(wgManager.lastApplyPath); err != nil {
-		t.Errorf("generated config path should exist before rename: %v", err)
-	}
-
 	wantSuffix := filepath.Join("interfaces", "wg0.conf.tmp")
 	if !strings.HasSuffix(wgManager.lastApplyPath, wantSuffix) {
 		t.Errorf("ApplyConfig path = %q, want suffix %q", wgManager.lastApplyPath, wantSuffix)
+	}
+
+	finalPath := filepath.Join(tmpDir, "system", "wg0.conf")
+	if _, err := os.Stat(finalPath); err != nil {
+		t.Errorf("final config path should exist after apply: %v", err)
 	}
 }

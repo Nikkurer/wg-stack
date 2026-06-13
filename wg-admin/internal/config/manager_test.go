@@ -77,7 +77,7 @@ func TestManager_GenerateConfig(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	// Create test peers with different keys
 	key1 := make([]byte, 32)
@@ -171,7 +171,7 @@ func TestManager_GenerateConfig_NoPeers(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	// Generate config with no peers
 	configPath, err := configManager.GenerateConfig()
@@ -207,7 +207,7 @@ func TestManager_AddPeer(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -245,7 +245,7 @@ func TestManager_AddPeer_Duplicate(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -275,7 +275,7 @@ func TestManager_AddPeer_RollbackOnError(t *testing.T) {
 	wgManager := &mockWGManager{
 		applyConfigErr: fmt.Errorf("simulated error"),
 	}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -303,7 +303,7 @@ func TestManager_RemovePeer(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -336,7 +336,7 @@ func TestManager_RemovePeer_NotFound(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 
@@ -357,7 +357,7 @@ func TestManager_RemovePeer_RollbackOnError(t *testing.T) {
 	
 	// First add a peer successfully
 	wgManager1 := &mockWGManager{}
-	configManager1 := NewManager(tmpDir, "wg0", peerStorage, wgManager1, logger)
+	configManager1 := newTestManager(t, tmpDir, peerStorage, wgManager1, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -374,7 +374,7 @@ func TestManager_RemovePeer_RollbackOnError(t *testing.T) {
 	wgManager2 := &mockWGManager{
 		applyConfigErr: fmt.Errorf("simulated error"),
 	}
-	configManager2 := NewManager(tmpDir, "wg0", peerStorage, wgManager2, logger)
+	configManager2 := newTestManager(t, tmpDir, peerStorage, wgManager2, logger)
 
 	// Remove peer (should fail and rollback)
 	if err := configManager2.RemovePeer(publicKey); err == nil {
@@ -396,7 +396,7 @@ func TestManager_UpdatePeer(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{
@@ -438,7 +438,7 @@ func TestManager_UpdatePeer_NotFound(t *testing.T) {
 	logger := logger.NewLogger()
 	peerStorage := storage.NewPeerStorage(peersDir, logger)
 	wgManager := &mockWGManager{}
-	configManager := NewManager(tmpDir, "wg0", peerStorage, wgManager, logger)
+	configManager := newTestManager(t, tmpDir, peerStorage, wgManager, logger)
 
 	publicKey := generateValidPublicKey()
 	peer := &storage.Peer{

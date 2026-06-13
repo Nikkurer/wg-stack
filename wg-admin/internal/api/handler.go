@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"wg-admin/internal/config"
 	"wg-admin/internal/logger"
@@ -42,11 +43,11 @@ type AddPeerRequest struct {
 }
 
 type UpdatePeerRequest struct {
-	PublicKey           string   `json:"public_key"`
-	AllowedIPs          []string `json:"allowed_ips,omitempty"`
-	PersistentKeepalive *int     `json:"persistent_keepalive,omitempty"`
-	Description         string   `json:"description,omitempty"`
-	Endpoint            string   `json:"endpoint,omitempty"`
+	PublicKey           string    `json:"public_key"`
+	AllowedIPs          []string  `json:"allowed_ips,omitempty"`
+	PersistentKeepalive *int      `json:"persistent_keepalive,omitempty"`
+	Description         *string   `json:"description,omitempty"`
+	Endpoint            *string   `json:"endpoint,omitempty"`
 }
 
 type RemovePeerRequest struct {
@@ -161,38 +162,37 @@ func (h *Handler) UpdatePeer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existingPeer, err := h.peerStorage.Load(req.PublicKey)
-	if err != nil {
-		h.writeError(w, http.StatusNotFound, "Peer not found")
-		return
-	}
-
+	patch := config.PeerPatch{}
 	if req.AllowedIPs != nil {
 		if err := validation.ValidateAllowedIPs(req.AllowedIPs); err != nil {
 			h.writeValidationError(w, "allowed_ips", err)
 			return
 		}
-		existingPeer.AllowedIPs = req.AllowedIPs
+		patch.AllowedIPs = &req.AllowedIPs
 	}
 	if req.PersistentKeepalive != nil {
 		if err := validation.ValidatePersistentKeepalive(req.PersistentKeepalive); err != nil {
 			h.writeValidationError(w, "persistent_keepalive", err)
 			return
 		}
-		existingPeer.PersistentKeepalive = req.PersistentKeepalive
+		patch.PersistentKeepalive = req.PersistentKeepalive
 	}
-	if req.Description != "" {
-		existingPeer.Description = req.Description
+	if req.Description != nil {
+		patch.Description = req.Description
 	}
-	if req.Endpoint != "" {
-		if err := validation.ValidateEndpoint(req.Endpoint); err != nil {
+	if req.Endpoint != nil {
+		if err := validation.ValidateEndpoint(*req.Endpoint); err != nil {
 			h.writeValidationError(w, "endpoint", err)
 			return
 		}
-		existingPeer.Endpoint = req.Endpoint
+		patch.Endpoint = req.Endpoint
 	}
 
-	if err := h.configManager.UpdatePeer(existingPeer); err != nil {
+	if err := h.configManager.UpdatePeerFields(req.PublicKey, patch); err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			h.writeError(w, http.StatusNotFound, "Peer not found")
+			return
+		}
 		h.writeInternalError(w, "Failed to update peer", err)
 		return
 	}
