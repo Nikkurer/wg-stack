@@ -1,0 +1,138 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"wg-admin/internal/api"
+	"wg-admin/internal/config"
+	"wg-admin/internal/logger"
+	"wg-admin/internal/storage"
+	"wg-admin/internal/wg"
+)
+
+const (
+	defaultSocketPath = "/var/run/wg-admin.sock"
+	defaultConfigDir  = "/etc/wireguard/wg-admin"
+	defaultInterface  = "wg0"
+)
+
+func main() {
+	socketPath := flag.String("socket", defaultSocketPath, "Unix socket path")
+	configDir := flag.String("config-dir", defaultConfigDir, "Configuration directory")
+	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
+	flag.Parse()
+
+	// Initialize logger
+	logger := logger.NewLogger()
+
+	// Ensure config directory exists
+	if err := os.MkdirAll(*configDir, 0755); err != nil {
+		logger.Fatal("Failed to create config directory", "error", err)
+	}
+
+	// Ensure subdirectories exist
+	dirs := []string{
+		filepath.Join(*configDir, "peers"),
+		filepath.Join(*configDir, "interfaces"),
+		filepath.Join(*configDir, "metadata"),
+		filepath.Join(*configDir, "backups"),
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			logger.Fatal("Failed to create directory", "dir", dir, "error", err)
+		}
+	}
+
+	// Initialize storage
+	peerStorage := storage.NewPeerStorage(filepath.Join(*configDir, "peers"), logger)
+
+	// Initialize WireGuard manager
+	wgManager := wg.NewManager(*interfaceName, *configDir, logger)
+
+	// Initialize config manager
+	configManager := config.NewManager(*configDir, *interfaceName, peerStorage, wgManager, logger)
+
+	// Initialize API handlers
+	apiHandler := api.NewHandler(configManager, wgManager, peerStorage, logger)
+
+	// Setup HTTP server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/peer/add", apiHandler.AddPeer)
+	mux.HandleFunc("/peer/remove", apiHandler.RemovePeer)
+	mux.HandleFunc("/peer/update", apiHandler.UpdatePeer)
+	mux.HandleFunc("/peer/list", apiHandler.ListPeers)
+	mux.HandleFunc("/interface/reload", apiHandler.ReloadInterface)
+	mux.HandleFunc("/interface/restart", apiHandler.RestartInterface)
+	mux.HandleFunc("/interface/up", apiHandler.UpInterface)
+	mux.HandleFunc("/interface/down", apiHandler.DownInterface)
+	mux.HandleFunc("/interface/status", apiHandler.InterfaceStatus)
+
+	server := &http.Server{
+		Handler:      mux,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+	}
+
+	// Remove existing socket if present
+	if _, err := os.Stat(*socketPath); err == nil {
+		if err := os.Remove(*socketPath); err != nil {
+			logger.Fatal("Failed to remove existing socket", "error", err)
+		}
+	}
+
+	// Create Unix socket listener
+	listener, err := net.Listen("unix", *socketPath)
+	if err != nil {
+		logger.Fatal("Failed to create Unix socket", "error", err)
+	}
+
+	// Set socket permissions (will be done after server starts)
+	defer func() {
+		if err := os.Chmod(*socketPath, 0660); err != nil {
+			logger.Error("Failed to set socket permissions", "error", err)
+		}
+	}()
+
+	logger.Info("Starting wg-admin service",
+		"socket", *socketPath,
+		"config_dir", *configDir,
+		"interface", *interfaceName)
+
+	// Start server in goroutine
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			logger.Fatal("Server error", "error", err)
+		}
+	}()
+
+	// Wait for interrupt signal
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	<-sigChan
+
+	logger.Info("Shutting down server...")
+
+	// Graceful shutdown
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Error("Error during server shutdown", "error", err)
+	}
+
+	// Cleanup socket
+	if err := os.Remove(*socketPath); err != nil {
+		logger.Error("Failed to remove socket", "error", err)
+	}
+
+	logger.Info("Server stopped")
+}
+

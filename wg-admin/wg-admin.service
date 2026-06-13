@@ -1,0 +1,13 @@
+[Unit]
+Description=WireGuard admin API
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/wg-admin
+User=root
+Group=root
+RuntimeDirectory=wg-admin
+
+[Install]
+WantedBy=multi-user.target
+
