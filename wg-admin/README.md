@@ -53,11 +53,13 @@ RuntimeDirectory=wg-admin
 WantedBy=multi-user.target
 ```
 
-3. Создайте необходимые директории:
+3. Создайте необходимые директории (опционально, создаются автоматически):
 ```bash
 sudo mkdir -p /etc/wireguard/wg-admin/{peers,interfaces,metadata,backups}
 sudo chmod 755 /etc/wireguard/wg-admin
 ```
+
+**Примечание:** Директории создаются автоматически при первом запуске сервиса.
 
 4. Настройте права на сокет (опционально, для доступа из Docker):
 ```bash
@@ -89,129 +91,9 @@ Flags:
         WireGuard interface name (default "wg0")
 ```
 
-### API Endpoints
-
-Все запросы отправляются через Unix socket в формате HTTP/JSON.
-
-#### POST /peer/add
-
-Добавляет нового peer-а.
-
-```json
-{
-  "public_key": "base64_encoded_public_key_44_chars",
-  "allowed_ips": ["10.8.0.2/32"],
-  "persistent_keepalive": 25,
-  "description": "iPhone Alex",
-  "endpoint": "1.2.3.4:51820"
-}
-```
-
-Ответ:
-```json
-{
-  "status": "ok"
-}
-```
-
-#### POST /peer/remove
-
-Удаляет peer-а.
-
-```json
-{
-  "public_key": "base64_encoded_public_key_44_chars"
-}
-```
-
-#### POST /peer/update
-
-Обновляет параметры peer-а.
-
-```json
-{
-  "public_key": "base64_encoded_public_key_44_chars",
-  "allowed_ips": ["10.8.0.3/32"],
-  "persistent_keepalive": 30
-}
-```
-
-#### GET /peer/list
-
-Возвращает список всех peer-ов с их статусом.
-
-Ответ:
-```json
-{
-  "status": "ok",
-  "data": {
-    "peers": [
-      {
-        "public_key": "...",
-        "allowed_ips": ["10.8.0.2/32"],
-        "latest_handshake": 1690000100,
-        "transfer_rx": 123123,
-        "transfer_tx": 22222,
-        "endpoint": "1.2.3.4:32768",
-        "persistent_keepalive": 25,
-        "description": "iPhone Alex"
-      }
-    ]
-  }
-}
-```
-
-#### POST /interface/reload
-
-Перезагружает интерфейс через `systemctl reload`.
-
-#### POST /interface/restart
-
-Перезапускает интерфейс через `systemctl restart`.
-
-#### POST /interface/up
-
-Поднимает интерфейс через `wg-quick up`.
-
-#### POST /interface/down
-
-Опускает интерфейс через `wg-quick down`.
-
-#### GET /interface/status
-
-Возвращает статус интерфейса.
-
-Ответ:
-```json
-{
-  "status": "ok",
-  "data": {
-    "name": "wg0",
-    "public_key": "...",
-    "state": "UP",
-    "peers": [...]
-  }
-}
-```
-
-### Пример использования с curl
-
-```bash
-# Добавить peer
-curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/add \
-  -H "Content-Type: application/json" \
-  -d '{
-    "public_key": "base64_key_here",
-    "allowed_ips": ["10.8.0.2/32"],
-    "description": "My Device"
-  }'
-
-# Список peer-ов
-curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/list
-
-# Статус интерфейса
-curl --unix-socket /var/run/wg-admin.sock http://localhost/interface/status
-```
+**Подробная документация:**
+- [CONFIG.md](CONFIG.md) - Детальная документация по конфигурации
+- [API.md](API.md) - Полная документация API endpoints
 
 ## Структура проекта
 
@@ -226,7 +108,11 @@ wg-admin/
 │   ├── validation/        # Валидация входных данных
 │   └── wg/                # Взаимодействие с WireGuard
 ├── go.mod
-└── README.md
+├── README.md              # Основная документация
+├── API.md                 # Документация API
+├── CONFIG.md              # Детальная документация по конфигурации
+├── wg-admin.service       # Systemd unit файл
+└── specs.md               # Техническое задание
 ```
 
 ## Структура данных
@@ -267,8 +153,29 @@ sudo go run main.go -socket /tmp/wg-admin.sock -config-dir /tmp/wg-admin
 ### Тестирование
 
 ```bash
+# Запуск всех тестов
 go test ./...
+
+# С покрытием кода
+go test ./... -cover
+
+# Подробный вывод
+go test ./... -v
 ```
+
+**Покрытие тестами:**
+- validation: 90.9%
+- storage: 79.1%
+- config: 69.4%
+- api: 63.1%
+- wg: 35.0%
+
+## Документация
+
+- [README.md](README.md) - Основная документация (этот файл)
+- [API.md](API.md) - Полная документация API endpoints
+- [CONFIG.md](CONFIG.md) - Подробная документация по конфигурации
+- [specs.md](specs.md) - Техническое задание
 
 ## Лицензия
 
