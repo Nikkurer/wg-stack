@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -13,4 +14,13 @@ func newTestManager(t *testing.T, tmpDir string, peerStorage *storage.PeerStorag
 	t.Helper()
 	systemDir := filepath.Join(tmpDir, "system")
 	return NewManagerWithPaths(tmpDir, systemDir, "wg0", peerStorage, wgManager, log)
+}
+
+func mkdirTestDirs(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatalf("MkdirAll %s: %v", dir, err)
+		}
+	}
 }

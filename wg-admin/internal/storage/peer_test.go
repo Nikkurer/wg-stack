@@ -39,10 +39,9 @@ func TestPeerStorage_SaveAndLoad(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 
-	// Verify file exists
-	filename := filepath.Join(tmpDir, publicKey+".json")
-	if _, err := os.Stat(filename); os.IsNotExist(err) {
-		t.Fatalf("Peer file was not created: %s", filename)
+	// Verify file exists (hashed filename)
+	if _, err := os.Stat(peerFilePath(tmpDir, publicKey)); os.IsNotExist(err) {
+		t.Fatalf("Peer file was not created for key: %s", publicKey)
 	}
 
 	// Test Load

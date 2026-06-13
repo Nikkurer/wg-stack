@@ -9,6 +9,7 @@ import (
 
 	"wg-admin/internal/logger"
 	"wg-admin/internal/storage"
+	"wg-admin/internal/validation"
 	"wg-admin/internal/wg"
 )
 
@@ -175,10 +176,44 @@ func (m *Manager) buildPeerSection(peer *storage.Peer) string {
 	return strings.Join(lines, "\n")
 }
 
+func (m *Manager) validateAllowedIPsForPeer(allowedIPs []string, excludeKey string) error {
+	if err := validation.ValidateNoIPOverlap(allowedIPs); err != nil {
+		return err
+	}
+
+	peers, err := m.peerStorage.ListAll()
+	if err != nil {
+		return fmt.Errorf("failed to list peers: %w", err)
+	}
+
+	for _, peer := range peers {
+		if peer.PublicKey == excludeKey {
+			continue
+		}
+		for _, newIP := range allowedIPs {
+			for _, existingIP := range peer.AllowedIPs {
+				overlap, err := validation.CheckIPOverlap(newIP, existingIP)
+				if err != nil {
+					return err
+				}
+				if overlap {
+					return fmt.Errorf("allowed_ip %s overlaps with peer %s range %s", newIP, peer.PublicKey, existingIP)
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
 // AddPeer adds a peer and applies configuration
 func (m *Manager) AddPeer(peer *storage.Peer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	if err := m.validateAllowedIPsForPeer(peer.AllowedIPs, ""); err != nil {
+		return err
+	}
 
 	if m.peerStorage.Exists(peer.PublicKey) {
 		return fmt.Errorf("peer with public_key %s already exists", peer.PublicKey)
@@ -270,6 +305,9 @@ func (m *Manager) UpdatePeerFields(publicKey string, patch PeerPatch) error {
 
 	updated := *oldPeer
 	if patch.AllowedIPs != nil {
+		if err := m.validateAllowedIPsForPeer(*patch.AllowedIPs, publicKey); err != nil {
+			return err
+		}
 		updated.AllowedIPs = *patch.AllowedIPs
 	}
 	if patch.PersistentKeepalive != nil {
