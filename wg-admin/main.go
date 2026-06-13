@@ -16,6 +16,7 @@ import (
 	"wg-admin/internal/api"
 	"wg-admin/internal/config"
 	"wg-admin/internal/logger"
+	"wg-admin/internal/service"
 	"wg-admin/internal/storage"
 	"wg-admin/internal/wg"
 )
@@ -69,7 +70,8 @@ func main() {
 	}
 
 	// Initialize API handlers
-	apiHandler := api.NewHandler(configManager, wgManager, peerStorage, logger)
+	peerService := service.NewPeerService(configManager, wgManager, peerStorage)
+	apiHandler := api.NewHandler(peerService, logger)
 
 	// Setup HTTP server
 	mux := http.NewServeMux()

@@ -12,6 +12,7 @@ import (
 
 	"wg-admin/internal/config"
 	"wg-admin/internal/logger"
+	"wg-admin/internal/service"
 	"wg-admin/internal/storage"
 	"wg-admin/internal/wg"
 )
@@ -108,13 +109,17 @@ func generateValidPublicKey() string {
 	return base64.StdEncoding.EncodeToString(key)
 }
 
+func newTestHandler(configManager config.ConfigManagerInterface, wgManager wg.WGManagerInterface, peerStorage *storage.PeerStorage, log *logger.Logger) *Handler {
+	return NewHandler(service.NewPeerService(configManager, wgManager, peerStorage), log)
+}
+
 func TestHandler_AddPeer(t *testing.T) {
 	logger := logger.NewLogger()
 	tmpDir := t.TempDir()
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	reqBody := AddPeerRequest{
@@ -150,7 +155,7 @@ func TestHandler_AddPeer_InvalidMethod(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodGet, "/peer/add", nil)
 	w := httptest.NewRecorder()
@@ -168,7 +173,7 @@ func TestHandler_AddPeer_InvalidJSON(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/peer/add", bytes.NewReader([]byte("invalid json")))
 	req.Header.Set("Content-Type", "application/json")
@@ -187,7 +192,7 @@ func TestHandler_AddPeer_InvalidPublicKey(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	reqBody := AddPeerRequest{
 		PublicKey:  "invalid",
@@ -212,7 +217,7 @@ func TestHandler_AddPeer_InvalidAllowedIPs(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	reqBody := AddPeerRequest{
@@ -240,7 +245,7 @@ func TestHandler_AddPeer_ConfigError(t *testing.T) {
 	configManager := &mockConfigManager{
 		addPeerErr: &mockError{message: "config error"},
 	}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	reqBody := AddPeerRequest{
@@ -266,7 +271,7 @@ func TestHandler_RemovePeer(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	reqBody := RemovePeerRequest{
@@ -293,7 +298,7 @@ func TestHandler_RemovePeer_ConfigError(t *testing.T) {
 	configManager := &mockConfigManager{
 		removePeerErr: &mockError{message: "config error"},
 	}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	reqBody := RemovePeerRequest{
@@ -318,7 +323,7 @@ func TestHandler_UpdatePeer(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	publicKey := generateValidPublicKey()
 	
@@ -380,7 +385,7 @@ func TestHandler_ListPeers(t *testing.T) {
 		},
 	}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	// Add some peers
 	publicKey1 := generateValidPublicKey()
@@ -444,7 +449,7 @@ func TestHandler_ListPeers_WithStatus(t *testing.T) {
 		},
 	}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	// Add peer
 	peer := &storage.Peer{
@@ -476,7 +481,7 @@ func TestHandler_InterfaceStatus(t *testing.T) {
 		},
 	}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodGet, "/interface/status", nil)
 	w := httptest.NewRecorder()
@@ -496,7 +501,7 @@ func TestHandler_InterfaceStatus_Error(t *testing.T) {
 		getStatusErr: &mockError{message: "status error"},
 	}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodGet, "/interface/status", nil)
 	w := httptest.NewRecorder()
@@ -514,7 +519,7 @@ func TestHandler_ReloadInterface(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/reload", nil)
 	w := httptest.NewRecorder()
@@ -534,7 +539,7 @@ func TestHandler_ReloadInterface_Error(t *testing.T) {
 	configManager := &mockConfigManager{
 		applyConfigErr: &mockError{message: "reload error"},
 	}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/reload", nil)
 	w := httptest.NewRecorder()
@@ -552,7 +557,7 @@ func TestHandler_RestartInterface(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/restart", nil)
 	w := httptest.NewRecorder()
@@ -570,7 +575,7 @@ func TestHandler_UpInterface(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/up", nil)
 	w := httptest.NewRecorder()
@@ -588,7 +593,7 @@ func TestHandler_DownInterface(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(tmpDir, logger)
 	wgManager := &mockWGManager{}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/interface/down", nil)
 	w := httptest.NewRecorder()
@@ -618,7 +623,7 @@ func setupHandlerWithRealConfig(t *testing.T) (*Handler, *storage.PeerStorage) {
 	wgManager := &mockWGManager{}
 	systemDir := filepath.Join(tmpDir, "system")
 	configManager := config.NewManagerWithPaths(tmpDir, systemDir, "wg0", peerStorage, wgManager, log)
-	return NewHandler(configManager, wgManager, peerStorage, log), peerStorage
+	return newTestHandler(configManager, wgManager, peerStorage, log), peerStorage
 }
 
 func TestHandler_UpdatePeer_Endpoint(t *testing.T) {
@@ -764,7 +769,7 @@ func TestHandler_UpdatePeer_ConfigError(t *testing.T) {
 	peerStorage := storage.NewPeerStorage(peersDir, log)
 	wgManager := &mockWGManager{applyConfigErr: &mockError{message: "apply failed"}}
 	configManager := config.NewManagerWithPaths(tmpDir, filepath.Join(tmpDir, "system"), "wg0", peerStorage, wgManager, log)
-	handler := NewHandler(configManager, wgManager, peerStorage, log)
+	handler := newTestHandler(configManager, wgManager, peerStorage, log)
 
 	publicKey := generateValidPublicKey()
 	if err := peerStorage.Save(&storage.Peer{
@@ -829,7 +834,7 @@ func TestHandler_ListPeers_MergesRuntimeStatus(t *testing.T) {
 		},
 	}
 	configManager := &mockConfigManager{}
-	handler := NewHandler(configManager, wgManager, peerStorage, logger)
+	handler := newTestHandler(configManager, wgManager, peerStorage, logger)
 
 	req := httptest.NewRequest(http.MethodGet, "/peer/list", nil)
 	w := httptest.NewRecorder()
