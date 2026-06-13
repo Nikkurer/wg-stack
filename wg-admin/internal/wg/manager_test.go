@@ -240,23 +240,80 @@ func TestManager_CreateBackup_DirectoryCreation(t *testing.T) {
 }
 
 func TestManager_GetInterfaceStatus_EmptyOutput(t *testing.T) {
-	// Test parsing empty wg show output
-	// This simulates the case when wg show returns empty output
-	status := &InterfaceStatus{
-		Name:  "wg0",
-		State: "DOWN",
-		Peers: []PeerStatus{},
-	}
+	logger := logger.NewLogger()
+	manager := NewManager("wg0", "/tmp/test", logger)
 
-	// Test that empty status is valid
+	status := manager.parseWgShowDump("")
 	if status.Name != "wg0" {
 		t.Errorf("Name = %s, want wg0", status.Name)
 	}
-	if status.State != "DOWN" {
-		t.Errorf("State = %s, want DOWN", status.State)
-	}
 	if len(status.Peers) != 0 {
 		t.Errorf("Peers length = %d, want 0", len(status.Peers))
+	}
+	if status.PublicKey != "" {
+		t.Errorf("PublicKey = %q, want empty", status.PublicKey)
+	}
+}
+
+func TestManager_parseWgShowDump_InterfaceAndPeers(t *testing.T) {
+	logger := logger.NewLogger()
+	manager := NewManager("wg0", "/tmp/test", logger)
+
+	output := "iface_public_key\t5252\t(off)\t0\n" +
+		"peer_key1\t(none)\t192.168.1.1:51820\t10.8.0.2/32,10.8.0.3/32\t1690000100\t123456\t789012\t25\n" +
+		"peer_key2\t(none)\t(none)\t10.8.0.4/32\t0\t0\t0\toff\n"
+
+	status := manager.parseWgShowDump(output)
+
+	if status.PublicKey != "iface_public_key" {
+		t.Errorf("PublicKey = %q, want iface_public_key", status.PublicKey)
+	}
+	if len(status.Peers) != 2 {
+		t.Fatalf("Peers length = %d, want 2", len(status.Peers))
+	}
+
+	p1 := status.Peers[0]
+	if p1.PublicKey != "peer_key1" {
+		t.Errorf("Peers[0].PublicKey = %q, want peer_key1", p1.PublicKey)
+	}
+	if p1.Endpoint != "192.168.1.1:51820" {
+		t.Errorf("Peers[0].Endpoint = %q, want 192.168.1.1:51820", p1.Endpoint)
+	}
+	if len(p1.AllowedIPs) != 2 || p1.AllowedIPs[0] != "10.8.0.2/32" {
+		t.Errorf("Peers[0].AllowedIPs = %v", p1.AllowedIPs)
+	}
+	if p1.LatestHandshake == nil || *p1.LatestHandshake != 1690000100 {
+		t.Errorf("Peers[0].LatestHandshake = %v, want 1690000100", p1.LatestHandshake)
+	}
+	if p1.TransferRx != 123456 || p1.TransferTx != 789012 {
+		t.Errorf("Peers[0] transfer = rx %d tx %d", p1.TransferRx, p1.TransferTx)
+	}
+	if p1.PersistentKeepalive == nil || *p1.PersistentKeepalive != 25 {
+		t.Errorf("Peers[0].PersistentKeepalive = %v, want 25", p1.PersistentKeepalive)
+	}
+
+	p2 := status.Peers[1]
+	if p2.PublicKey != "peer_key2" {
+		t.Errorf("Peers[1].PublicKey = %q, want peer_key2", p2.PublicKey)
+	}
+	if p2.Endpoint != "" {
+		t.Errorf("Peers[1].Endpoint = %q, want empty", p2.Endpoint)
+	}
+}
+
+func TestManager_GetInterfaceStatus_ReturnsDownForMissingInterface(t *testing.T) {
+	logger := logger.NewLogger()
+	manager := NewManager("wg-nonexistent-test-iface", "/tmp/test", logger)
+
+	status, err := manager.GetInterfaceStatus()
+	if err != nil {
+		t.Fatalf("GetInterfaceStatus() error = %v", err)
+	}
+	if status.State != "DOWN" {
+		t.Errorf("State = %q, want DOWN for missing interface", status.State)
+	}
+	if status.Name != "wg-nonexistent-test-iface" {
+		t.Errorf("Name = %q, want wg-nonexistent-test-iface", status.Name)
 	}
 }
 

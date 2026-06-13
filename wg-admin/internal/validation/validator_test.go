@@ -224,6 +224,15 @@ func TestValidateEndpoint(t *testing.T) {
 	}
 }
 
+func TestValidateEndpoint_NewlinePassesValidationBaseline(t *testing.T) {
+	// Baseline for pre-refactoring: newline in endpoint currently passes validation.
+	// Phase 1 security hardening should reject this and update this test.
+	endpoint := "evil.example.com\n[Peer]\nPublicKey = injected:51820"
+	if err := ValidateEndpoint(endpoint); err != nil {
+		t.Fatalf("baseline expectation: newline endpoint passes validation, got error: %v", err)
+	}
+}
+
 func generateLongHostname(length int) string {
 	hostname := make([]byte, length)
 	for i := range hostname {

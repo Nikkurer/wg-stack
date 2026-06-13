@@ -98,6 +98,37 @@ func ValidateEndpoint(endpoint string) error {
 	return nil
 }
 
+// CheckIPOverlap checks if two CIDR ranges overlap.
+func CheckIPOverlap(cidr1, cidr2 string) (bool, error) {
+	_, ipNet1, err := net.ParseCIDR(cidr1)
+	if err != nil {
+		return false, err
+	}
+
+	_, ipNet2, err := net.ParseCIDR(cidr2)
+	if err != nil {
+		return false, err
+	}
+
+	return ipNet1.Contains(ipNet2.IP) || ipNet2.Contains(ipNet1.IP), nil
+}
+
+// ValidateNoIPOverlap validates that no IP ranges in the list overlap.
+func ValidateNoIPOverlap(allowedIPs []string) error {
+	for i := 0; i < len(allowedIPs); i++ {
+		for j := i + 1; j < len(allowedIPs); j++ {
+			overlap, err := CheckIPOverlap(allowedIPs[i], allowedIPs[j])
+			if err != nil {
+				return err
+			}
+			if overlap {
+				return fmt.Errorf("IP ranges overlap: %s and %s", allowedIPs[i], allowedIPs[j])
+			}
+		}
+	}
+	return nil
+}
+
 // ValidatePersistentKeepalive validates keepalive value (should be 0-65535)
 func ValidatePersistentKeepalive(keepalive *int) error {
 	if keepalive == nil {

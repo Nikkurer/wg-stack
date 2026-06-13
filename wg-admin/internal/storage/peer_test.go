@@ -207,6 +207,36 @@ func TestPeerStorage_Exists(t *testing.T) {
 	}
 }
 
+func TestPeerStorage_ListAll_SkipsCorruptFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	logger := logger.NewLogger()
+	storage := NewPeerStorage(tmpDir, logger)
+
+	publicKey := generateValidPublicKey()
+	if err := storage.Save(&Peer{
+		PublicKey:  publicKey,
+		AllowedIPs: []string{"10.8.0.2/32"},
+	}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	corruptPath := filepath.Join(tmpDir, "corrupt.json")
+	if err := os.WriteFile(corruptPath, []byte("{not valid json"), 0644); err != nil {
+		t.Fatalf("WriteFile corrupt: %v", err)
+	}
+
+	listed, err := storage.ListAll()
+	if err != nil {
+		t.Fatalf("ListAll() error = %v", err)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("ListAll() returned %d peers, want 1 (corrupt file skipped)", len(listed))
+	}
+	if listed[0].PublicKey != publicKey {
+		t.Errorf("ListAll()[0].PublicKey = %q, want %q", listed[0].PublicKey, publicKey)
+	}
+}
+
 func intPtr(i int) *int {
 	return &i
 }

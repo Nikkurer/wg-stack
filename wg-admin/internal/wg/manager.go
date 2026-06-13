@@ -143,21 +143,30 @@ func (m *Manager) GetInterfaceStatus() (*InterfaceStatus, error) {
 		return status, nil
 	}
 
-	// Parse wg show output
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-	if len(lines) == 0 {
-		return status, nil
+	parsed := m.parseWgShowDump(string(output))
+	status.PublicKey = parsed.PublicKey
+	status.Peers = parsed.Peers
+
+	return status, nil
+}
+
+// parseWgShowDump parses the output of "wg show <iface> dump".
+func (m *Manager) parseWgShowDump(output string) *InterfaceStatus {
+	status := &InterfaceStatus{
+		Name:  m.interfaceName,
+		Peers: []PeerStatus{},
 	}
 
-	// First line is interface info
-	if len(lines) > 0 {
-		parts := strings.Fields(lines[0])
-		if len(parts) > 0 {
-			status.PublicKey = parts[0]
-		}
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	if len(lines) == 0 || lines[0] == "" {
+		return status
 	}
 
-	// Parse peer lines
+	parts := strings.Fields(lines[0])
+	if len(parts) > 0 {
+		status.PublicKey = parts[0]
+	}
+
 	for i := 1; i < len(lines); i++ {
 		peer := m.parsePeerLine(lines[i])
 		if peer != nil {
@@ -165,7 +174,7 @@ func (m *Manager) GetInterfaceStatus() (*InterfaceStatus, error) {
 		}
 	}
 
-	return status, nil
+	return status
 }
 
 func (m *Manager) parsePeerLine(line string) *PeerStatus {
