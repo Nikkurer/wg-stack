@@ -8,6 +8,7 @@
 - **Content-Type:** `application/json`
 - **Формат ответов:** JSON
 - **Путь к сокету по умолчанию:** `/var/run/wg-admin.sock`
+- **Авторизация:** доступ к сокету через права файловой системы; опционально флаг `-allowed-uids` ограничивает mutating endpoints по UID клиента (Linux, SO_PEERCRED)
 
 ## Формат ответов
 
@@ -160,7 +161,7 @@ curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/remove \
 | `description` | string | Нет | Новое описание |
 | `endpoint` | string | Нет | Новый endpoint |
 
-**Примечание:** Обновляются только переданные параметры. Остальные остаются без изменений.
+**Примечание:** Обновляются только переданные параметры. Остальные остаются без изменений. Чтобы **очистить** `description` или `endpoint`, передайте пустую строку `""` — поле будет удалено из хранимого peer-а.
 
 **Ответ:**
 
@@ -259,7 +260,7 @@ curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/list
 
 #### POST /interface/reload
 
-Перезагружает интерфейс WireGuard через `systemctl reload wg-quick@<interface>`.
+Применяет текущую сгенерированную конфигурацию к интерфейсу через `wg syncconf <interface> <config>`. Эквивалентно регенерации конфига из хранимых peer-ов и hot-reload без полного перезапуска `wg-quick`.
 
 **Запрос:**
 
@@ -275,7 +276,8 @@ curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/list
 
 **Ошибки:**
 
-- `500 Internal Server Error` - Ошибка при перезагрузке интерфейса
+- `403 Forbidden` — UID клиента не в списке `-allowed-uids` (если флаг задан)
+- `500 Internal Server Error` - Ошибка при применении конфигурации
 
 **Пример с curl:**
 

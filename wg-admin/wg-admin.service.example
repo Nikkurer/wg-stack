@@ -26,6 +26,9 @@ RuntimeDirectoryMode=0750
 # Ограничить доступ к сокету группой (раскомментируйте и укажите -socket-group):
 # ExecStart=/usr/local/bin/wg-admin -socket-group wg-admin
 
+# Ограничить mutating API по UID (Linux, SO_PEERCRED):
+# ExecStart=/usr/local/bin/wg-admin -allowed-uids 0,1000
+
 # Переменные окружения (если нужно)
 # Environment="WG_ADMIN_SOCKET=/var/run/wg-admin.sock"
 # Environment="WG_ADMIN_CONFIG_DIR=/etc/wireguard/wg-admin"

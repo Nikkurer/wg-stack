@@ -83,6 +83,12 @@ Flags:
         Group name for Unix socket access (optional)
   -config-dir string
         Configuration directory (default "/etc/wireguard/wg-admin")
+  -system-config-dir string
+        WireGuard system config directory (default "/etc/wireguard")
+  -backup-retain int
+        Maximum number of config backups to keep (default 20)
+  -allowed-uids string
+        Comma-separated UIDs allowed for mutating API calls (empty = no restriction)
   -interface string
         WireGuard interface name (default "wg0")
 ```
@@ -100,6 +106,7 @@ wg-admin/
 │   ├── api/               # HTTP handlers
 │   ├── config/            # Управление конфигурациями
 │   ├── logger/            # Логирование
+│   ├── service/           # Бизнес-логика peer/interface
 │   ├── storage/           # Хранение peer-ов
 │   ├── validation/        # Валидация входных данных
 │   └── wg/                # Взаимодействие с WireGuard
@@ -113,10 +120,12 @@ wg-admin/
 
 ## Структура данных
 
-Peer-ы хранятся в JSON файлах:
+Peer-ы хранятся в JSON файлах (имя файла — SHA256 от public key):
 ```
-/etc/wireguard/wg-admin/peers/<public_key>.json
+/etc/wireguard/wg-admin/peers/<sha256>.json
 ```
+
+Legacy-файлы `{public_key}.json` автоматически мигрируются при чтении.
 
 Резервные копии конфигураций:
 ```
@@ -126,10 +135,11 @@ Peer-ы хранятся в JSON файлах:
 ## Безопасность
 
 - Сервис работает только через Unix socket (нет сетевого доступа)
-- Доступ к сокету контролируется правами файловой системы
+- Доступ к сокету контролируется правами файловой системы (режим 0660, опционально `-socket-group`)
+- Опционально `-allowed-uids` ограничивает mutating endpoints по UID клиента (Linux)
 - Все входные данные валидируются
 - При ошибках применения конфигурации выполняется откат
-- Создаются резервные копии перед изменениями
+- Создаются резервные копии перед изменениями (ротация через `-backup-retain`)
 
 ## Логирование
 
@@ -160,11 +170,11 @@ go test ./... -v
 ```
 
 **Покрытие тестами:**
-- validation: 90.9%
-- storage: 79.1%
-- config: 69.4%
-- api: 63.1%
-- wg: 35.0%
+- validation: 92.0%
+- storage: 79.7%
+- api: 83.3%
+- config: 75.1%
+- wg: 41.7%
 
 ## Документация
 
