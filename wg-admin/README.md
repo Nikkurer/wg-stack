@@ -37,20 +37,9 @@ sudo cp wg-admin /usr/local/bin/wg-admin
 sudo chmod +x /usr/local/bin/wg-admin
 ```
 
-2. Создайте systemd unit файл `/etc/systemd/system/wg-admin.service`:
-```ini
-[Unit]
-Description=WireGuard admin API
-After=network.target
-
-[Service]
-ExecStart=/usr/local/bin/wg-admin
-User=root
-Group=root
-RuntimeDirectory=wg-admin
-
-[Install]
-WantedBy=multi-user.target
+2. Скопируйте systemd unit из примера:
+```bash
+sudo cp wg-admin.service.example /etc/systemd/system/wg-admin.service
 ```
 
 3. Создайте необходимые директории (опционально, создаются автоматически):
@@ -111,7 +100,7 @@ wg-admin/
 ├── README.md              # Основная документация
 ├── API.md                 # Документация API
 ├── CONFIG.md              # Детальная документация по конфигурации
-├── wg-admin.service       # Systemd unit файл
+├── wg-admin.service.example  # Пример systemd unit файла
 └── specs.md               # Техническое задание
 ```
 
