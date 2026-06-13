@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"wg-admin/internal/config"
@@ -35,19 +34,19 @@ type Response struct {
 }
 
 type AddPeerRequest struct {
-	PublicKey         string   `json:"public_key"`
-	AllowedIPs        []string `json:"allowed_ips"`
-	PersistentKeepalive *int   `json:"persistent_keepalive,omitempty"`
-	Description       string   `json:"description,omitempty"`
-	Endpoint          string   `json:"endpoint,omitempty"`
+	PublicKey           string   `json:"public_key"`
+	AllowedIPs          []string `json:"allowed_ips"`
+	PersistentKeepalive *int     `json:"persistent_keepalive,omitempty"`
+	Description         string   `json:"description,omitempty"`
+	Endpoint            string   `json:"endpoint,omitempty"`
 }
 
 type UpdatePeerRequest struct {
-	PublicKey         string   `json:"public_key"`
-	AllowedIPs        []string `json:"allowed_ips,omitempty"`
-	PersistentKeepalive *int   `json:"persistent_keepalive,omitempty"`
-	Description       string   `json:"description,omitempty"`
-	Endpoint          string   `json:"endpoint,omitempty"`
+	PublicKey           string   `json:"public_key"`
+	AllowedIPs          []string `json:"allowed_ips,omitempty"`
+	PersistentKeepalive *int     `json:"persistent_keepalive,omitempty"`
+	Description         string   `json:"description,omitempty"`
+	Endpoint            string   `json:"endpoint,omitempty"`
 }
 
 type RemovePeerRequest struct {
@@ -78,176 +77,146 @@ func (h *Handler) writeSuccess(w http.ResponseWriter, data interface{}) {
 }
 
 func (h *Handler) AddPeer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	var req AddPeerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+	if err := h.decodeJSON(w, r, &req); err != nil {
 		return
 	}
 
-	// Validate input
 	if err := validation.ValidatePublicKey(req.PublicKey); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid public_key: %v", err))
+		h.writeValidationError(w, "public_key", err)
 		return
 	}
-
 	if err := validation.ValidateAllowedIPs(req.AllowedIPs); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid allowed_ips: %v", err))
+		h.writeValidationError(w, "allowed_ips", err)
 		return
 	}
-
 	if req.Endpoint != "" {
 		if err := validation.ValidateEndpoint(req.Endpoint); err != nil {
-			h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid endpoint: %v", err))
+			h.writeValidationError(w, "endpoint", err)
 			return
 		}
 	}
-
 	if err := validation.ValidatePersistentKeepalive(req.PersistentKeepalive); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid persistent_keepalive: %v", err))
+		h.writeValidationError(w, "persistent_keepalive", err)
 		return
 	}
 
-	// Create peer
 	peer := &storage.Peer{
-		PublicKey:          req.PublicKey,
-		AllowedIPs:         req.AllowedIPs,
+		PublicKey:           req.PublicKey,
+		AllowedIPs:          req.AllowedIPs,
 		PersistentKeepalive: req.PersistentKeepalive,
-		Description:        req.Description,
-		Endpoint:           req.Endpoint,
+		Description:         req.Description,
+		Endpoint:            req.Endpoint,
 	}
 
-	// Add peer
 	if err := h.configManager.AddPeer(peer); err != nil {
-		h.logger.Error("Failed to add peer", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to add peer: %v", err))
+		h.writeInternalError(w, "Failed to add peer", err)
 		return
 	}
 
-	h.logger.Info("Peer added", "public_key", req.PublicKey)
+	h.logMutation(r, "add_peer", "public_key", req.PublicKey)
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) RemovePeer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	var req RemovePeerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+	if err := h.decodeJSON(w, r, &req); err != nil {
 		return
 	}
 
-	// Validate input
 	if err := validation.ValidatePublicKey(req.PublicKey); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid public_key: %v", err))
+		h.writeValidationError(w, "public_key", err)
 		return
 	}
 
-	// Remove peer
 	if err := h.configManager.RemovePeer(req.PublicKey); err != nil {
-		h.logger.Error("Failed to remove peer", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to remove peer: %v", err))
+		h.writeInternalError(w, "Failed to remove peer", err)
 		return
 	}
 
-	h.logger.Info("Peer removed", "public_key", req.PublicKey)
+	h.logMutation(r, "remove_peer", "public_key", req.PublicKey)
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) UpdatePeer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	var req UpdatePeerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+	if err := h.decodeJSON(w, r, &req); err != nil {
 		return
 	}
 
-	// Validate input
 	if err := validation.ValidatePublicKey(req.PublicKey); err != nil {
-		h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid public_key: %v", err))
+		h.writeValidationError(w, "public_key", err)
 		return
 	}
 
-	// Load existing peer
 	existingPeer, err := h.peerStorage.Load(req.PublicKey)
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, fmt.Sprintf("Peer not found: %v", err))
+		h.writeError(w, http.StatusNotFound, "Peer not found")
 		return
 	}
 
-	// Update fields if provided
 	if req.AllowedIPs != nil {
 		if err := validation.ValidateAllowedIPs(req.AllowedIPs); err != nil {
-			h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid allowed_ips: %v", err))
+			h.writeValidationError(w, "allowed_ips", err)
 			return
 		}
 		existingPeer.AllowedIPs = req.AllowedIPs
 	}
-
 	if req.PersistentKeepalive != nil {
 		if err := validation.ValidatePersistentKeepalive(req.PersistentKeepalive); err != nil {
-			h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid persistent_keepalive: %v", err))
+			h.writeValidationError(w, "persistent_keepalive", err)
 			return
 		}
 		existingPeer.PersistentKeepalive = req.PersistentKeepalive
 	}
-
 	if req.Description != "" {
 		existingPeer.Description = req.Description
 	}
-
 	if req.Endpoint != "" {
 		if err := validation.ValidateEndpoint(req.Endpoint); err != nil {
-			h.writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid endpoint: %v", err))
+			h.writeValidationError(w, "endpoint", err)
 			return
 		}
 		existingPeer.Endpoint = req.Endpoint
 	}
 
-	// Update peer
 	if err := h.configManager.UpdatePeer(existingPeer); err != nil {
-		h.logger.Error("Failed to update peer", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to update peer: %v", err))
+		h.writeInternalError(w, "Failed to update peer", err)
 		return
 	}
 
-	h.logger.Info("Peer updated", "public_key", req.PublicKey)
+	h.logMutation(r, "update_peer", "public_key", req.PublicKey)
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
-	// Get stored peers
 	storedPeers, err := h.peerStorage.ListAll()
 	if err != nil {
-		h.logger.Error("Failed to list peers", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to list peers: %v", err))
+		h.writeInternalError(w, "Failed to list peers", err)
 		return
 	}
 
-	// Get current status from WireGuard
 	status, err := h.wgManager.GetInterfaceStatus()
 	if err != nil {
 		h.logger.Error("Failed to get interface status", "error", err)
-		// Continue with stored peers only
 	}
 
-	// Create a map of status by public key
 	statusMap := make(map[string]*wg.PeerStatus)
 	if status != nil {
 		for i := range status.Peers {
@@ -255,38 +224,36 @@ func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Combine stored peers with status
 	type PeerInfo struct {
-		PublicKey          string   `json:"public_key"`
-		AllowedIPs         []string `json:"allowed_ips"`
-		LatestHandshake    *int64   `json:"latest_handshake,omitempty"`
-		TransferRx         int64    `json:"transfer_rx"`
-		TransferTx         int64    `json:"transfer_tx"`
-		Endpoint           string   `json:"endpoint,omitempty"`
-		PersistentKeepalive *int    `json:"persistent_keepalive,omitempty"`
-		Description        string   `json:"description,omitempty"`
+		PublicKey           string   `json:"public_key"`
+		AllowedIPs          []string `json:"allowed_ips"`
+		LatestHandshake     *int64   `json:"latest_handshake,omitempty"`
+		TransferRx          int64    `json:"transfer_rx"`
+		TransferTx          int64    `json:"transfer_tx"`
+		Endpoint            string   `json:"endpoint,omitempty"`
+		PersistentKeepalive *int     `json:"persistent_keepalive,omitempty"`
+		Description         string   `json:"description,omitempty"`
 	}
 
 	var peers []PeerInfo
 	for _, storedPeer := range storedPeers {
 		peerInfo := PeerInfo{
-			PublicKey:          storedPeer.PublicKey,
-			AllowedIPs:         storedPeer.AllowedIPs,
+			PublicKey:           storedPeer.PublicKey,
+			AllowedIPs:          storedPeer.AllowedIPs,
 			PersistentKeepalive: storedPeer.PersistentKeepalive,
-			Description:        storedPeer.Description,
-			Endpoint:           storedPeer.Endpoint,
+			Description:         storedPeer.Description,
+			Endpoint:            storedPeer.Endpoint,
 		}
 
-		// Merge with status if available
-		if status, ok := statusMap[storedPeer.PublicKey]; ok {
-			peerInfo.LatestHandshake = status.LatestHandshake
-			peerInfo.TransferRx = status.TransferRx
-			peerInfo.TransferTx = status.TransferTx
-			if status.Endpoint != "" {
-				peerInfo.Endpoint = status.Endpoint
+		if st, ok := statusMap[storedPeer.PublicKey]; ok {
+			peerInfo.LatestHandshake = st.LatestHandshake
+			peerInfo.TransferRx = st.TransferRx
+			peerInfo.TransferTx = st.TransferTx
+			if st.Endpoint != "" {
+				peerInfo.Endpoint = st.Endpoint
 			}
-			if status.PersistentKeepalive != nil {
-				peerInfo.PersistentKeepalive = status.PersistentKeepalive
+			if st.PersistentKeepalive != nil {
+				peerInfo.PersistentKeepalive = st.PersistentKeepalive
 			}
 		}
 
@@ -299,78 +266,61 @@ func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ReloadInterface(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
-
 	if err := h.wgManager.ReloadInterface(); err != nil {
-		h.logger.Error("Failed to reload interface", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to reload interface: %v", err))
+		h.writeInternalError(w, "Failed to reload interface", err)
 		return
 	}
-
+	h.logMutation(r, "reload_interface")
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) RestartInterface(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
-
 	if err := h.wgManager.RestartInterface(); err != nil {
-		h.logger.Error("Failed to restart interface", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to restart interface: %v", err))
+		h.writeInternalError(w, "Failed to restart interface", err)
 		return
 	}
-
+	h.logMutation(r, "restart_interface")
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) UpInterface(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
-
 	if err := h.wgManager.UpInterface(); err != nil {
-		h.logger.Error("Failed to bring interface up", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to bring interface up: %v", err))
+		h.writeInternalError(w, "Failed to bring interface up", err)
 		return
 	}
-
+	h.logMutation(r, "up_interface")
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) DownInterface(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodPost) {
 		return
 	}
-
 	if err := h.wgManager.DownInterface(); err != nil {
-		h.logger.Error("Failed to bring interface down", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to bring interface down: %v", err))
+		h.writeInternalError(w, "Failed to bring interface down", err)
 		return
 	}
-
+	h.logMutation(r, "down_interface")
 	h.writeSuccess(w, nil)
 }
 
 func (h *Handler) InterfaceStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	if !h.requireMethod(w, r, http.MethodGet) {
 		return
 	}
-
 	status, err := h.wgManager.GetInterfaceStatus()
 	if err != nil {
-		h.logger.Error("Failed to get interface status", "error", err)
-		h.writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to get interface status: %v", err))
+		h.writeInternalError(w, "Failed to get interface status", err)
 		return
 	}
-
 	h.writeSuccess(w, status)
 }
-

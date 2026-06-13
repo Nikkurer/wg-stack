@@ -82,6 +82,7 @@ func main() {
 		Handler:      mux,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
+		ConnContext:  api.ConnContextWithPeerCred,
 	}
 
 	// Remove existing socket if present
