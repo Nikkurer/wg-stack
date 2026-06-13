@@ -44,7 +44,7 @@ sudo cp wg-admin.service.example /etc/systemd/system/wg-admin.service
 
 3. Создайте необходимые директории (опционально, создаются автоматически):
 ```bash
-sudo mkdir -p /etc/wireguard/wg-admin/{peers,interfaces,metadata,backups}
+sudo mkdir -p /etc/wireguard/wg-admin/{peers,interfaces,backups}
 sudo chmod 750 /etc/wireguard/wg-admin
 ```
 

@@ -49,7 +49,6 @@ func main() {
 	dirs := []string{
 		filepath.Join(*configDir, "peers"),
 		filepath.Join(*configDir, "interfaces"),
-		filepath.Join(*configDir, "metadata"),
 		filepath.Join(*configDir, "backups"),
 	}
 	for _, dir := range dirs {
@@ -65,6 +64,9 @@ func main() {
 	wgManager := wg.NewManagerWithOptions(*interfaceName, *configDir, *systemConfigDir, *backupRetain, logger)
 
 	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger)
+	if err := configManager.EnsureBaseConfig(); err != nil {
+		logger.Fatal("Failed to initialize base config", "error", err)
+	}
 
 	// Initialize API handlers
 	apiHandler := api.NewHandler(configManager, wgManager, peerStorage, logger)

@@ -114,23 +114,34 @@ func (m *Manager) applyConfigLocked() error {
 	return nil
 }
 
-func (m *Manager) readBaseConfig() (string, error) {
+// EnsureBaseConfig creates interfaces/{iface}.base.conf if missing.
+func (m *Manager) EnsureBaseConfig() error {
 	baseConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.base.conf", m.interfaceName))
-
-	data, err := os.ReadFile(baseConfigPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			systemConfigPath := filepath.Join(m.systemConfigDir, m.interfaceName+".conf")
-			data, err = os.ReadFile(systemConfigPath)
-			if err != nil {
-				return fmt.Sprintf("[Interface]\n# Base configuration for %s\n", m.interfaceName), nil
-			}
-		} else {
-			return "", fmt.Errorf("failed to read base config: %w", err)
-		}
+	if _, err := os.Stat(baseConfigPath); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("failed to stat base config: %w", err)
 	}
 
-	lines := strings.Split(string(data), "\n")
+	systemConfigPath := filepath.Join(m.systemConfigDir, m.interfaceName+".conf")
+	data, err := os.ReadFile(systemConfigPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			content := fmt.Sprintf("[Interface]\n# Base configuration for %s\n", m.interfaceName)
+			return os.WriteFile(baseConfigPath, []byte(content), 0600)
+		}
+		return fmt.Errorf("failed to read system config: %w", err)
+	}
+
+	baseContent, err := extractInterfaceSection(string(data), m.interfaceName)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(baseConfigPath, []byte(baseContent), 0600)
+}
+
+func extractInterfaceSection(data, interfaceName string) (string, error) {
+	lines := strings.Split(data, "\n")
 	var interfaceLines []string
 	inInterfaceSection := false
 
@@ -150,10 +161,24 @@ func (m *Manager) readBaseConfig() (string, error) {
 	}
 
 	if len(interfaceLines) == 0 {
-		return fmt.Sprintf("[Interface]\n# Base configuration for %s\n", m.interfaceName), nil
+		return fmt.Sprintf("[Interface]\n# Base configuration for %s\n", interfaceName), nil
 	}
 
 	return strings.Join(interfaceLines, "\n"), nil
+}
+
+func (m *Manager) readBaseConfig() (string, error) {
+	baseConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.base.conf", m.interfaceName))
+
+	data, err := os.ReadFile(baseConfigPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("[Interface]\n# Base configuration for %s\n", m.interfaceName), nil
+		}
+		return "", fmt.Errorf("failed to read base config: %w", err)
+	}
+
+	return extractInterfaceSection(string(data), m.interfaceName)
 }
 
 func (m *Manager) buildPeerSection(peer *storage.Peer) string {
