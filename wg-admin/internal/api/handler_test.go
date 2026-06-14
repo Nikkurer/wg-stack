@@ -503,6 +503,45 @@ func TestHandler_RestoreConfig_NotFound(t *testing.T) {
 	}
 }
 
+func TestHandler_PeerDrift(t *testing.T) {
+	logger := logger.NewLogger()
+	tmpDir := t.TempDir()
+	peerStorage := storage.NewPeerStorage(tmpDir, logger)
+	if err := peerStorage.Save(&storage.Peer{
+		PublicKey:  "stored-only",
+		AllowedIPs: []string{"10.8.0.2/32"},
+	}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	wgManager := &mockWGManager{
+		interfaceStatus: &wg.InterfaceStatus{
+			Peers: []wg.PeerStatus{{PublicKey: "wg-only", AllowedIPs: []string{"10.8.0.3/32"}}},
+		},
+	}
+	handler := newTestHandler(&mockConfigManager{}, wgManager, peerStorage, logger)
+
+	req := httptest.NewRequest(http.MethodGet, "/peer/drift", nil)
+	w := httptest.NewRecorder()
+	handler.PeerDrift(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("PeerDrift() status = %d, want %d", w.Code, http.StatusOK)
+	}
+
+	var resp Response
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Unmarshal response: %v", err)
+	}
+	data, ok := resp.Data.(map[string]interface{})
+	if !ok {
+		t.Fatalf("response data type = %T, want map", resp.Data)
+	}
+	if data["in_sync"] != false {
+		t.Errorf("in_sync = %v, want false", data["in_sync"])
+	}
+}
+
 func TestHandler_ListPeers(t *testing.T) {
 	logger := logger.NewLogger()
 	tmpDir := t.TempDir()

@@ -360,6 +360,65 @@ curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/list
 
 ---
 
+#### GET /peer/drift
+
+Сравнивает peer-ы в storage (JSON-файлы) с runtime-состоянием WireGuard (`wg show dump`). Полезно после `POST /config/restore` или ручных изменений конфигурации.
+
+**Запрос:**
+
+Нет параметров.
+
+**Ответ:**
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "in_sync": false,
+    "only_in_storage": [
+      {
+        "public_key": "base64_key",
+        "allowed_ips": ["10.8.0.5/32"]
+      }
+    ],
+    "only_in_wireguard": [
+      {
+        "public_key": "base64_key",
+        "allowed_ips": ["10.8.0.6/32"]
+      }
+    ],
+    "mismatch": [
+      {
+        "public_key": "base64_key",
+        "storage": {
+          "public_key": "base64_key",
+          "allowed_ips": ["10.8.0.2/32"]
+        },
+        "wireguard": {
+          "public_key": "base64_key",
+          "allowed_ips": ["10.8.0.3/32"]
+        }
+      }
+    ]
+  }
+}
+```
+
+| Поле | Описание |
+|------|----------|
+| `in_sync` | `true`, если расхождений нет |
+| `only_in_storage` | Peer есть в JSON, но отсутствует в WG |
+| `only_in_wireguard` | Peer есть в WG, но отсутствует в JSON |
+| `mismatch` | Peer есть в обоих источниках, но `allowed_ips` различаются |
+
+**Пример с curl:**
+
+```bash
+curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/drift
+```
+
+---
+
 ### Управление интерфейсами
 
 #### POST /interface/reload

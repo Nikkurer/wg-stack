@@ -211,6 +211,18 @@ func (h *Handler) RestoreConfig(w http.ResponseWriter, r *http.Request) {
 	h.writeSuccess(w, map[string]interface{}{"restored_from": restoredFrom})
 }
 
+func (h *Handler) PeerDrift(w http.ResponseWriter, r *http.Request) {
+	if !h.requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	report, err := h.service.DetectDrift()
+	if err != nil {
+		h.writeInternalError(w, "Failed to detect peer drift", err)
+		return
+	}
+	h.writeSuccess(w, report)
+}
+
 func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
 	if !h.requireMethod(w, r, http.MethodGet) {
 		return

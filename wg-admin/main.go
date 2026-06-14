@@ -82,6 +82,7 @@ func main() {
 	mux.HandleFunc("/peer/update", api.RequireAllowedUID(allowed, logger, apiHandler.UpdatePeer))
 	mux.HandleFunc("/peer/rotate", api.RequireAllowedUID(allowed, logger, apiHandler.RotatePeer))
 	mux.HandleFunc("/peer/list", apiHandler.ListPeers)
+	mux.HandleFunc("/peer/drift", apiHandler.PeerDrift)
 	mux.HandleFunc("/config/restore", api.RequireAllowedUID(allowed, logger, apiHandler.RestoreConfig))
 	mux.HandleFunc("/interface/reload", api.RequireAllowedUID(allowed, logger, apiHandler.ReloadInterface))
 	mux.HandleFunc("/interface/restart", api.RequireAllowedUID(allowed, logger, apiHandler.RestartInterface))
