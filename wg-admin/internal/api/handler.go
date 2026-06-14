@@ -44,6 +44,11 @@ type RemovePeerRequest struct {
 	PublicKey string `json:"public_key"`
 }
 
+type RotatePeerRequest struct {
+	OldPublicKey string `json:"old_public_key"`
+	NewPublicKey string `json:"new_public_key"`
+}
+
 func (h *Handler) writeJSON(w http.ResponseWriter, statusCode int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
@@ -75,6 +80,10 @@ func (h *Handler) handleValidationError(w http.ResponseWriter, err error) {
 		field = "endpoint"
 	case strings.Contains(err.Error(), "persistent_keepalive"):
 		field = "persistent_keepalive"
+	case strings.Contains(err.Error(), "old_public_key"):
+		field = "old_public_key"
+	case strings.Contains(err.Error(), "new_public_key"):
+		field = "new_public_key"
 	}
 	h.writeValidationError(w, field, err)
 }
@@ -140,6 +149,34 @@ func (h *Handler) UpdatePeer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logMutation(r, "update_peer", "public_key", req.PublicKey)
+	h.writeSuccess(w, nil)
+}
+
+func (h *Handler) RotatePeer(w http.ResponseWriter, r *http.Request) {
+	if !h.requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req RotatePeerRequest
+	if err := h.decodeJSON(w, r, &req); err != nil {
+		return
+	}
+	if err := h.service.RotatePeer(service.RotatePeerInput(req)); err != nil {
+		if strings.HasPrefix(err.Error(), "invalid ") {
+			h.handleValidationError(w, err)
+			return
+		}
+		if service.IsNotFound(err) {
+			h.writeError(w, http.StatusNotFound, "Peer not found")
+			return
+		}
+		if service.IsAlreadyExists(err) {
+			h.writeError(w, http.StatusBadRequest, "Peer already exists")
+			return
+		}
+		h.writeInternalError(w, "Failed to rotate peer key", err)
+		return
+	}
+	h.logMutation(r, "rotate_peer", "old_public_key", req.OldPublicKey, "new_public_key", req.NewPublicKey)
 	h.writeSuccess(w, nil)
 }
 

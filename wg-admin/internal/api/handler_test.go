@@ -69,6 +69,7 @@ type mockConfigManager struct {
 	addPeerErr     error
 	removePeerErr  error
 	updatePeerErr  error
+	rotatePeerErr  error
 	generateErr    error
 	applyConfigErr error
 	generatePath   string
@@ -88,6 +89,10 @@ func (m *mockConfigManager) UpdatePeer(peer *storage.Peer) error {
 
 func (m *mockConfigManager) UpdatePeerFields(publicKey string, patch config.PeerPatch) error {
 	return m.updatePeerErr
+}
+
+func (m *mockConfigManager) RotatePeer(oldPublicKey, newPublicKey string) error {
+	return m.rotatePeerErr
 }
 
 func (m *mockConfigManager) GenerateConfig() (string, error) {
@@ -370,6 +375,69 @@ func TestHandler_UpdatePeer_NotFound(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Errorf("UpdatePeer() status = %d, want %d", w.Code, http.StatusNotFound)
+	}
+}
+
+func TestHandler_RotatePeer(t *testing.T) {
+	handler, peerStorage := setupHandlerWithRealConfig(t)
+
+	oldKey := generateValidPublicKey()
+	newKeyBytes := make([]byte, 32)
+	for i := range newKeyBytes {
+		newKeyBytes[i] = byte(i + 32)
+	}
+	newKey := base64.StdEncoding.EncodeToString(newKeyBytes)
+
+	if err := peerStorage.Save(&storage.Peer{
+		PublicKey:  oldKey,
+		AllowedIPs: []string{"10.8.0.2/32"},
+	}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	reqBody := RotatePeerRequest{
+		OldPublicKey: oldKey,
+		NewPublicKey: newKey,
+	}
+	body, _ := json.Marshal(reqBody)
+	req := httptest.NewRequest(http.MethodPost, "/peer/rotate", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	handler.RotatePeer(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("RotatePeer() status = %d, want %d", w.Code, http.StatusOK)
+	}
+
+	if !peerStorage.Exists(newKey) {
+		t.Fatal("rotated peer should exist under new key")
+	}
+}
+
+func TestHandler_RotatePeer_NotFound(t *testing.T) {
+	handler, _ := setupHandlerWithRealConfig(t)
+
+	oldKey := generateValidPublicKey()
+	newKeyBytes := make([]byte, 32)
+	for i := range newKeyBytes {
+		newKeyBytes[i] = byte(i + 32)
+	}
+	newKey := base64.StdEncoding.EncodeToString(newKeyBytes)
+
+	reqBody := RotatePeerRequest{
+		OldPublicKey: oldKey,
+		NewPublicKey: newKey,
+	}
+	body, _ := json.Marshal(reqBody)
+	req := httptest.NewRequest(http.MethodPost, "/peer/rotate", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	handler.RotatePeer(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("RotatePeer() status = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
 

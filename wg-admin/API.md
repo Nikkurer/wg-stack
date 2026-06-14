@@ -191,6 +191,54 @@ curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/update \
 
 ---
 
+#### POST /peer/rotate
+
+Атомарно заменяет public key peer-а, сохраняя все остальные параметры (allowed_ips, description, endpoint, persistent_keepalive). После ротации конфигурация применяется через `wg syncconf`. Активные сессии со старым ключом будут разорваны — клиенту нужен новый конфиг.
+
+**Запрос:**
+
+```json
+{
+  "old_public_key": "base64_encoded_old_public_key",
+  "new_public_key": "base64_encoded_new_public_key"
+}
+```
+
+**Параметры:**
+
+| Параметр | Тип | Обязательный | Описание |
+|----------|-----|--------------|----------|
+| `old_public_key` | string | Да | Текущий public key peer-а |
+| `new_public_key` | string | Да | Новый public key (должен отличаться от старого) |
+
+**Ответ:**
+
+```json
+{
+  "status": "ok"
+}
+```
+
+**Ошибки:**
+
+- `400 Bad Request` — невалидный ключ, ключи совпадают, или `new_public_key` уже занят
+- `403 Forbidden` — UID клиента не в списке `-allowed-uids` (если флаг задан)
+- `404 Not Found` — peer со `old_public_key` не найден
+- `500 Internal Server Error` — ошибка применения конфигурации (storage откатывается)
+
+**Пример с curl:**
+
+```bash
+curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/rotate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "old_public_key": "old_base64_key_here",
+    "new_public_key": "new_base64_key_here"
+  }'
+```
+
+---
+
 #### GET /peer/list
 
 Возвращает список всех peer-ов с их текущим статусом.

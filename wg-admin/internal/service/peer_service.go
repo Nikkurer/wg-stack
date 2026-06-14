@@ -115,6 +115,24 @@ func (s *PeerService) UpdatePeer(input UpdatePeerInput) error {
 	return s.configManager.UpdatePeerFields(input.PublicKey, patch)
 }
 
+type RotatePeerInput struct {
+	OldPublicKey string
+	NewPublicKey string
+}
+
+func (s *PeerService) RotatePeer(input RotatePeerInput) error {
+	if err := validation.ValidatePublicKey(input.OldPublicKey); err != nil {
+		return fmt.Errorf("invalid old_public_key: %w", err)
+	}
+	if err := validation.ValidatePublicKey(input.NewPublicKey); err != nil {
+		return fmt.Errorf("invalid new_public_key: %w", err)
+	}
+	if input.OldPublicKey == input.NewPublicKey {
+		return fmt.Errorf("invalid new_public_key: old_public_key and new_public_key must differ")
+	}
+	return s.configManager.RotatePeer(input.OldPublicKey, input.NewPublicKey)
+}
+
 func (s *PeerService) ListPeers() ([]PeerDTO, error) {
 	storedPeers, err := s.peerStorage.ListAll()
 	if err != nil {
@@ -181,4 +199,8 @@ func (s *PeerService) DownInterface() error {
 
 func IsNotFound(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "not found")
+}
+
+func IsAlreadyExists(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "already exists")
 }

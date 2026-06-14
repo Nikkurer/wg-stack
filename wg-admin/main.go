@@ -80,6 +80,7 @@ func main() {
 	mux.HandleFunc("/peer/add", api.RequireAllowedUID(allowed, logger, apiHandler.AddPeer))
 	mux.HandleFunc("/peer/remove", api.RequireAllowedUID(allowed, logger, apiHandler.RemovePeer))
 	mux.HandleFunc("/peer/update", api.RequireAllowedUID(allowed, logger, apiHandler.UpdatePeer))
+	mux.HandleFunc("/peer/rotate", api.RequireAllowedUID(allowed, logger, apiHandler.RotatePeer))
 	mux.HandleFunc("/peer/list", apiHandler.ListPeers)
 	mux.HandleFunc("/interface/reload", api.RequireAllowedUID(allowed, logger, apiHandler.ReloadInterface))
 	mux.HandleFunc("/interface/restart", api.RequireAllowedUID(allowed, logger, apiHandler.RestartInterface))

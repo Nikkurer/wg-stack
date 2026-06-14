@@ -358,3 +358,63 @@ func (m *Manager) UpdatePeerFields(publicKey string, patch PeerPatch) error {
 
 	return nil
 }
+
+// RotatePeer replaces a peer's public key while preserving its settings.
+func (m *Manager) RotatePeer(oldPublicKey, newPublicKey string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if oldPublicKey == newPublicKey {
+		return fmt.Errorf("old_public_key and new_public_key must differ")
+	}
+
+	if !m.peerStorage.Exists(oldPublicKey) {
+		return fmt.Errorf("peer with public_key %s not found", oldPublicKey)
+	}
+
+	if m.peerStorage.Exists(newPublicKey) {
+		return fmt.Errorf("peer with public_key %s already exists", newPublicKey)
+	}
+
+	oldPeer, err := m.peerStorage.Load(oldPublicKey)
+	if err != nil {
+		return fmt.Errorf("failed to load peer: %w", err)
+	}
+
+	if err := m.validateAllowedIPsForPeer(oldPeer.AllowedIPs, oldPublicKey); err != nil {
+		return err
+	}
+
+	newPeer := &storage.Peer{
+		PublicKey:           newPublicKey,
+		AllowedIPs:          oldPeer.AllowedIPs,
+		PersistentKeepalive: oldPeer.PersistentKeepalive,
+		Description:         oldPeer.Description,
+		Endpoint:            oldPeer.Endpoint,
+	}
+
+	if err := m.peerStorage.Save(newPeer); err != nil {
+		return fmt.Errorf("failed to save peer: %w", err)
+	}
+
+	if err := m.peerStorage.Delete(oldPublicKey); err != nil {
+		if saveErr := m.peerStorage.Save(oldPeer); saveErr != nil {
+			m.logger.Error("Failed to rollback after delete error during rotation", "error", saveErr)
+		}
+		_ = m.peerStorage.Delete(newPublicKey)
+		return fmt.Errorf("failed to delete old peer: %w", err)
+	}
+
+	if err := m.applyConfigLocked(); err != nil {
+		if saveErr := m.peerStorage.Save(oldPeer); saveErr != nil {
+			m.logger.Error("Failed to rollback peer after rotation error", "error", saveErr)
+		}
+		if delErr := m.peerStorage.Delete(newPublicKey); delErr != nil {
+			m.logger.Error("Failed to remove new peer after rotation rollback", "error", delErr)
+		}
+		return fmt.Errorf("failed to apply config: %w", err)
+	}
+
+	m.logger.Info("Peer key rotated", "old_public_key", oldPublicKey, "new_public_key", newPublicKey)
+	return nil
+}
