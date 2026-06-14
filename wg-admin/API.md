@@ -239,6 +239,62 @@ curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/rotate \
 
 ---
 
+### Управление конфигурацией
+
+#### POST /config/restore
+
+Восстанавливает system config (`{system-config-dir}/{interface}.conf`) из backup и применяет его через `wg syncconf`. JSON-файлы peer-ов в storage **не изменяются** — после restore возможен drift между storage и runtime (см. `GET /peer/drift`).
+
+Перед restore создаётся backup текущего system config.
+
+**Запрос:**
+
+```json
+{
+  "backup": "wg0.conf-20250613-143022"
+}
+```
+
+| Параметр | Тип | Обязательный | Описание |
+|----------|-----|--------------|----------|
+| `backup` | string | Нет | Имя файла backup. Если не указан — восстанавливается последний backup |
+
+**Ответ:**
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "restored_from": "wg0.conf-20250613-143022"
+  }
+}
+```
+
+**Ошибки:**
+
+- `400 Bad Request` — невалидное имя backup (path traversal, неверный формат)
+- `403 Forbidden` — UID клиента не в списке `-allowed-uids` (если флаг задан)
+- `404 Not Found` — backup не найден
+- `500 Internal Server Error` — ошибка применения конфигурации
+
+**Пример с curl:**
+
+```bash
+curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/config/restore \
+  -H "Content-Type: application/json" \
+  -d '{"backup":"wg0.conf-20250613-143022"}'
+```
+
+Восстановить последний backup:
+
+```bash
+curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/config/restore \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+---
+
 #### GET /peer/list
 
 Возвращает список всех peer-ов с их текущим статусом.

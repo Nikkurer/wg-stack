@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -303,4 +304,93 @@ func (m *Manager) pruneOldBackups(backupDir string) error {
 	}
 
 	return nil
+}
+
+var backupSuffixRE = regexp.MustCompile(`^\d{8}-\d{6}$`)
+
+func (m *Manager) backupDir() string {
+	return filepath.Join(m.configDir, "backups")
+}
+
+func (m *Manager) validateBackupName(name string) error {
+	if name == "" || strings.Contains(name, "/") || strings.Contains(name, `\`) || strings.Contains(name, "..") {
+		return fmt.Errorf("invalid backup name")
+	}
+
+	prefix := m.interfaceName + ".conf-"
+	if !strings.HasPrefix(name, prefix) {
+		return fmt.Errorf("invalid backup name")
+	}
+	if !backupSuffixRE.MatchString(strings.TrimPrefix(name, prefix)) {
+		return fmt.Errorf("invalid backup name")
+	}
+	return nil
+}
+
+// ListBackups returns backup filenames for the interface, newest first.
+func (m *Manager) ListBackups() ([]string, error) {
+	entries, err := os.ReadDir(m.backupDir())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to list backups: %w", err)
+	}
+
+	prefix := m.interfaceName + ".conf-"
+	type namedInfo struct {
+		name    string
+		modTime time.Time
+	}
+	var infos []namedInfo
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		if err := m.validateBackupName(entry.Name()); err != nil {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		infos = append(infos, namedInfo{name: entry.Name(), modTime: info.ModTime()})
+	}
+
+	sort.Slice(infos, func(i, j int) bool {
+		return infos[i].modTime.After(infos[j].modTime)
+	})
+
+	names := make([]string, len(infos))
+	for i, info := range infos {
+		names[i] = info.name
+	}
+	return names, nil
+}
+
+// ResolveBackupPath validates the backup name and returns its absolute path.
+func (m *Manager) ResolveBackupPath(name string) (string, error) {
+	if err := m.validateBackupName(name); err != nil {
+		return "", err
+	}
+
+	backupDir, err := filepath.Abs(m.backupDir())
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve backup directory: %w", err)
+	}
+	path, err := filepath.Abs(filepath.Join(backupDir, name))
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve backup path: %w", err)
+	}
+	if path != backupDir && !strings.HasPrefix(path, backupDir+string(os.PathSeparator)) {
+		return "", fmt.Errorf("invalid backup name")
+	}
+
+	if _, err := os.Stat(path); err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("backup not found: %s", name)
+		}
+		return "", fmt.Errorf("failed to stat backup: %w", err)
+	}
+	return path, nil
 }

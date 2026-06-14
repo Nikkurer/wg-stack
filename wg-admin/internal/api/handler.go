@@ -49,6 +49,10 @@ type RotatePeerRequest struct {
 	NewPublicKey string `json:"new_public_key"`
 }
 
+type RestoreConfigRequest struct {
+	Backup string `json:"backup,omitempty"`
+}
+
 func (h *Handler) writeJSON(w http.ResponseWriter, statusCode int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
@@ -84,6 +88,8 @@ func (h *Handler) handleValidationError(w http.ResponseWriter, err error) {
 		field = "old_public_key"
 	case strings.Contains(err.Error(), "new_public_key"):
 		field = "new_public_key"
+	case strings.Contains(err.Error(), "backup"):
+		field = "backup"
 	}
 	h.writeValidationError(w, field, err)
 }
@@ -178,6 +184,31 @@ func (h *Handler) RotatePeer(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logMutation(r, "rotate_peer", "old_public_key", req.OldPublicKey, "new_public_key", req.NewPublicKey)
 	h.writeSuccess(w, nil)
+}
+
+func (h *Handler) RestoreConfig(w http.ResponseWriter, r *http.Request) {
+	if !h.requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req RestoreConfigRequest
+	if err := h.decodeJSON(w, r, &req); err != nil {
+		return
+	}
+	restoredFrom, err := h.service.RestoreConfig(req.Backup)
+	if err != nil {
+		if strings.Contains(err.Error(), "invalid backup") {
+			h.writeError(w, http.StatusBadRequest, "Invalid backup name")
+			return
+		}
+		if service.IsNotFound(err) {
+			h.writeError(w, http.StatusNotFound, "Backup not found")
+			return
+		}
+		h.writeInternalError(w, "Failed to restore config", err)
+		return
+	}
+	h.logMutation(r, "restore_config", "backup", restoredFrom)
+	h.writeSuccess(w, map[string]interface{}{"restored_from": restoredFrom})
 }
 
 func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {

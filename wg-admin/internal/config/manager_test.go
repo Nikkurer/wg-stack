@@ -60,6 +60,14 @@ func (m *mockWGManager) CreateBackup() (string, error) {
 	return m.createBackupPath, nil
 }
 
+func (m *mockWGManager) ListBackups() ([]string, error) {
+	return nil, nil
+}
+
+func (m *mockWGManager) ResolveBackupPath(name string) (string, error) {
+	return "", fmt.Errorf("backup not found: %s", name)
+}
+
 func generateValidPublicKey() string {
 	key := make([]byte, 32)
 	for i := range key {

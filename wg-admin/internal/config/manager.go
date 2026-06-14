@@ -418,3 +418,50 @@ func (m *Manager) RotatePeer(oldPublicKey, newPublicKey string) error {
 	m.logger.Info("Peer key rotated", "old_public_key", oldPublicKey, "new_public_key", newPublicKey)
 	return nil
 }
+
+// RestoreConfig restores the system WireGuard config from a backup and applies it via wg syncconf.
+// An empty backupName restores the newest backup. Peer JSON files are not modified.
+func (m *Manager) RestoreConfig(backupName string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if backupName == "" {
+		backups, err := m.wgManager.ListBackups()
+		if err != nil {
+			return "", err
+		}
+		if len(backups) == 0 {
+			return "", fmt.Errorf("backup not found")
+		}
+		backupName = backups[0]
+	}
+
+	backupPath, err := m.wgManager.ResolveBackupPath(backupName)
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := m.wgManager.CreateBackup(); err != nil {
+		m.logger.Error("Failed to create backup before restore", "error", err)
+	}
+
+	data, err := os.ReadFile(backupPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to read backup: %w", err)
+	}
+
+	systemConfigPath := filepath.Join(m.systemConfigDir, m.interfaceName+".conf")
+	if err := os.MkdirAll(m.systemConfigDir, 0750); err != nil {
+		return "", fmt.Errorf("failed to create system config directory: %w", err)
+	}
+	if err := os.WriteFile(systemConfigPath, data, 0600); err != nil {
+		return "", fmt.Errorf("failed to write system config: %w", err)
+	}
+
+	if err := m.wgManager.ApplyConfig(systemConfigPath); err != nil {
+		return "", fmt.Errorf("failed to apply config: %w", err)
+	}
+
+	m.logger.Info("Configuration restored from backup", "backup", backupName)
+	return backupName, nil
+}

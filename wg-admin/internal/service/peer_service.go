@@ -133,6 +133,10 @@ func (s *PeerService) RotatePeer(input RotatePeerInput) error {
 	return s.configManager.RotatePeer(input.OldPublicKey, input.NewPublicKey)
 }
 
+func (s *PeerService) RestoreConfig(backupName string) (string, error) {
+	return s.configManager.RestoreConfig(backupName)
+}
+
 func (s *PeerService) ListPeers() ([]PeerDTO, error) {
 	storedPeers, err := s.peerStorage.ListAll()
 	if err != nil {

@@ -9,5 +9,7 @@ type WGManagerInterface interface {
 	DownInterface() error
 	GetInterfaceStatus() (*InterfaceStatus, error)
 	CreateBackup() (string, error)
+	ListBackups() ([]string, error)
+	ResolveBackupPath(name string) (string, error)
 }
 

@@ -9,6 +9,7 @@ type ConfigManagerInterface interface {
 	UpdatePeer(peer *storage.Peer) error
 	UpdatePeerFields(publicKey string, patch PeerPatch) error
 	RotatePeer(oldPublicKey, newPublicKey string) error
+	RestoreConfig(backupName string) (string, error)
 	GenerateConfig() (string, error)
 	ApplyConfig() error
 }

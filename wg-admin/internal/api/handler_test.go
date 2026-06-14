@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,15 +65,25 @@ func (m *mockWGManager) CreateBackup() (string, error) {
 	return m.createBackupPath, nil
 }
 
+func (m *mockWGManager) ListBackups() ([]string, error) {
+	return nil, nil
+}
+
+func (m *mockWGManager) ResolveBackupPath(name string) (string, error) {
+	return "", fmt.Errorf("backup not found: %s", name)
+}
+
 // mockConfigManager is a mock implementation of config.ConfigManagerInterface for testing
 type mockConfigManager struct {
-	addPeerErr     error
-	removePeerErr  error
-	updatePeerErr  error
-	rotatePeerErr  error
-	generateErr    error
-	applyConfigErr error
-	generatePath   string
+	addPeerErr      error
+	removePeerErr   error
+	updatePeerErr   error
+	rotatePeerErr   error
+	restoreConfig   string
+	restoreConfigErr error
+	generateErr     error
+	applyConfigErr  error
+	generatePath    string
 }
 
 func (m *mockConfigManager) AddPeer(peer *storage.Peer) error {
@@ -93,6 +104,13 @@ func (m *mockConfigManager) UpdatePeerFields(publicKey string, patch config.Peer
 
 func (m *mockConfigManager) RotatePeer(oldPublicKey, newPublicKey string) error {
 	return m.rotatePeerErr
+}
+
+func (m *mockConfigManager) RestoreConfig(backupName string) (string, error) {
+	if m.restoreConfigErr != nil {
+		return "", m.restoreConfigErr
+	}
+	return m.restoreConfig, nil
 }
 
 func (m *mockConfigManager) GenerateConfig() (string, error) {
@@ -438,6 +456,50 @@ func TestHandler_RotatePeer_NotFound(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Errorf("RotatePeer() status = %d, want %d", w.Code, http.StatusNotFound)
+	}
+}
+
+func TestHandler_RestoreConfig(t *testing.T) {
+	logger := logger.NewLogger()
+	configManager := &mockConfigManager{restoreConfig: "wg0.conf-20250613-120000"}
+	handler := newTestHandler(configManager, &mockWGManager{}, storage.NewPeerStorage(t.TempDir(), logger), logger)
+
+	reqBody := RestoreConfigRequest{Backup: "wg0.conf-20250613-120000"}
+	body, _ := json.Marshal(reqBody)
+	req := httptest.NewRequest(http.MethodPost, "/config/restore", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	handler.RestoreConfig(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("RestoreConfig() status = %d, want %d", w.Code, http.StatusOK)
+	}
+
+	var resp Response
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Unmarshal response: %v", err)
+	}
+	data, ok := resp.Data.(map[string]interface{})
+	if !ok || data["restored_from"] != "wg0.conf-20250613-120000" {
+		t.Errorf("response data = %v, want restored_from", resp.Data)
+	}
+}
+
+func TestHandler_RestoreConfig_NotFound(t *testing.T) {
+	logger := logger.NewLogger()
+	configManager := &mockConfigManager{restoreConfigErr: fmt.Errorf("backup not found: missing")}
+	handler := newTestHandler(configManager, &mockWGManager{}, storage.NewPeerStorage(t.TempDir(), logger), logger)
+
+	reqBody := RestoreConfigRequest{Backup: "wg0.conf-20250613-120000"}
+	body, _ := json.Marshal(reqBody)
+	req := httptest.NewRequest(http.MethodPost, "/config/restore", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+
+	handler.RestoreConfig(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("RestoreConfig() status = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
 
