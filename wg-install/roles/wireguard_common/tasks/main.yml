@@ -40,12 +40,21 @@
     group: root
     mode: "0700"
 
+- name: Check existing WireGuard private keys
+  ansible.builtin.stat:
+    path: "/etc/wireguard/{{ item.name }}.key"
+  loop: "{{ wg_key_map[server_role] }}"
+  register: wg_key_stat
+
 - name: Deploy WireGuard private keys
   ansible.builtin.copy:
-    content: "{{ lookup('vars', item.vault_var) | trim }}\n"
-    dest: "/etc/wireguard/{{ item.name }}.key"
+    content: "{{ lookup('vars', item.item.vault_var) | trim }}\n"
+    dest: "/etc/wireguard/{{ item.item.name }}.key"
     owner: root
     group: root
     mode: "0600"
-  loop: "{{ wg_key_map[server_role] }}"
+  loop: "{{ wg_key_stat.results }}"
+  when: not item.stat.exists
+  loop_control:
+    label: "{{ item.item.name }}"
   no_log: true

@@ -1,0 +1,13 @@
+# Пример client peer для RU (wg-ru-clients)
+#
+# 1. Сгенерировать ключи клиента:
+#      wg genkey | tee client-private.key | wg pubkey > client-public.key
+# 2. Добавить секцию [Peer] в /etc/wireguard/wg-ru-clients.conf на RU-сервере:
+# 3. Перезагрузить интерфейс:
+#      sudo systemctl restart wg-quick@wg-ru-clients
+#
+# Замените CLIENT_PUBLIC_KEY и выберите свободный адрес из 10.245.80.0/24 / fd66:66::/64.
+
+[Peer]
+PublicKey = CLIENT_PUBLIC_KEY
+AllowedIPs = 10.245.80.10/32, fd66:66::10/128

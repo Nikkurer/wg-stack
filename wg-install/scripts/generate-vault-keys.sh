@@ -9,6 +9,11 @@ if ! command -v wg >/dev/null; then
   exit 1
 fi
 
+if [[ -f "${VAULT_FILE}" && "${FORCE:-}" != "1" ]]; then
+  echo "error: ${VAULT_FILE} already exists (set FORCE=1 to overwrite)" >&2
+  exit 1
+fi
+
 gen_key() {
   wg genkey
 }

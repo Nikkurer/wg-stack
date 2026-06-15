@@ -3,15 +3,22 @@
   hosts: eu
   gather_facts: true
   roles:
-    - wireguard_common
-    - wireguard_eu
-    - nftables
+    - role: wireguard_common
+      tags: [wireguard, common]
+    - role: wireguard_eu
+      tags: [wireguard, wireguard_eu]
+    - role: nftables
+      tags: [nftables]
 
 - name: Configure RU entry node
   hosts: ru
   gather_facts: true
   roles:
-    - wireguard_common
-    - wireguard_ru
-    - nftables
-    - bird_antifilter
+    - role: wireguard_common
+      tags: [wireguard, common]
+    - role: wireguard_ru
+      tags: [wireguard, wireguard_ru]
+    - role: nftables
+      tags: [nftables]
+    - role: bird_antifilter
+      tags: [bird, bird_antifilter]

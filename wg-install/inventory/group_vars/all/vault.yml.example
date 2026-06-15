@@ -1,6 +1,6 @@
 ---
 # Generate with: scripts/generate-vault-keys.sh
-# Encrypt with: ansible-vault encrypt inventory/group_vars/vault.yml
+# Encrypt with: ansible-vault encrypt inventory/group_vars/all/vault.yml
 vault_wg_ru_clients_private_key: "REPLACE_ME"
 vault_wg_ru_eu_private_key: "REPLACE_ME"
 vault_wg_eu_ru_private_key: "REPLACE_ME"
