@@ -1,0 +1,79 @@
+---
+- name: Validate EU IPv6 settings
+  ansible.builtin.assert:
+    that:
+      - public_ipv6 is defined
+      - wg_eu_clients_ipv6_prefix is defined
+      - wg_eu_clients_ipv6_address is defined
+      - wg_ru_eu_public_key is defined
+    fail_msg: "EU host requires public_ipv6, wg_eu_clients_ipv6_* and wg_ru_eu_public_key"
+
+- name: Deploy WireGuard tunnel configuration
+  ansible.builtin.template:
+    src: wg-eu-ru.conf.j2
+    dest: /etc/wireguard/wg-eu-ru.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-eu-ru
+
+- name: Deploy WireGuard clients interface configuration
+  ansible.builtin.template:
+    src: wg-eu-clients.conf.j2
+    dest: /etc/wireguard/wg-eu-clients.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-eu-clients
+
+- name: Enable WireGuard systemd units
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item }}.service"
+    enabled: true
+    daemon_reload: true
+  loop:
+    - wg-eu-ru
+    - wg-eu-clients
+
+- name: Reset failed WireGuard systemd units
+  ansible.builtin.command: systemctl reset-failed wg-quick@{{ item }}.service
+  changed_when: false
+  failed_when: false
+  loop:
+    - wg-eu-ru
+    - wg-eu-clients
+
+- name: Start WireGuard interfaces
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item }}.service"
+    state: started
+  loop:
+    - wg-eu-ru
+    - wg-eu-clients
+  register: wg_start
+  ignore_errors: true
+
+- name: Stop stale WireGuard interface after failed start
+  ansible.builtin.command: wg-quick down {{ item.item }}
+  changed_when: false
+  failed_when: false
+  loop: "{{ wg_start.results }}"
+  when: item.failed
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Retry WireGuard interface start after cleanup
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item.item }}.service"
+    state: started
+  loop: "{{ wg_start.results }}"
+  when: item.failed
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Verify WireGuard interfaces are active
+  ansible.builtin.command: systemctl is-active wg-quick@{{ item }}.service
+  changed_when: false
+  loop:
+    - wg-eu-ru
+    - wg-eu-clients

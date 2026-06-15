@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Ansible
+inventory/hosts.yml
+inventory/group_vars/all/vars.yml
+inventory/group_vars/all/vault.yml
+inventory/group_vars/eu.yml
+inventory/group_vars/ru.yml
+*.retry
+.ansible/

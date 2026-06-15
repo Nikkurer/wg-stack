@@ -1,0 +1,11 @@
+server_role: ru
+public_ipv4: "x.x.x.x"
+public_interface: eth0
+ssh_port: 22
+
+bgp_local_as: 65001
+bgp_router_id: "x.x.x.x"
+
+antifilter_communities:
+  - "65432:100"
+  - "65432:200"

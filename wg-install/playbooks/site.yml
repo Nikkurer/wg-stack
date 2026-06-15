@@ -1,0 +1,13 @@
+---
+- name: Configure EU exit node
+  hosts: eu
+  gather_facts: true
+  roles:
+    - wireguard_common
+    - wireguard_eu
+
+- name: Configure RU entry node
+  hosts: ru
+  gather_facts: true
+  roles:
+    - wireguard_common
