@@ -1,0 +1,31 @@
+---
+- name: Validate EU nftables prerequisites
+  ansible.builtin.assert:
+    that:
+      - public_interface is defined
+      - groups['ru'] | length > 0
+      - hostvars[groups['ru'] | first]['public_ipv4'] is defined
+    fail_msg: "EU nftables requires public_interface and RU host public_ipv4 in inventory"
+
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy nftables ruleset
+  ansible.builtin.template:
+    src: eu.nft.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload nftables
+
+- name: Enable and start nftables
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started

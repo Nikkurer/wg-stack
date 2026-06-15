@@ -1,0 +1,3 @@
+---
+- name: Run nftables tasks for server role
+  ansible.builtin.include_tasks: "{{ server_role }}.yml"

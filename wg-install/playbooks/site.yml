@@ -5,6 +5,7 @@
   roles:
     - wireguard_common
     - wireguard_eu
+    - nftables
 
 - name: Configure RU entry node
   hosts: ru
