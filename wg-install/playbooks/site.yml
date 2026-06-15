@@ -13,3 +13,4 @@
   roles:
     - wireguard_common
     - wireguard_ru
+    - nftables

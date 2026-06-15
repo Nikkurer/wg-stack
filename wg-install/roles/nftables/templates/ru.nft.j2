@@ -1,0 +1,41 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible — wg-install RU entry node
+
+flush ruleset
+
+define WAN = "{{ public_interface }}"
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    iif "lo" accept
+    ip protocol icmp accept
+    ip6 nexthdr icmpv6 accept
+    tcp dport {{ ssh_port }} accept
+    udp dport {{ wg_client_port }} accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+
+    ct state established,related accept
+    iif "wg-ru-clients" oif "wg-ru-eu" accept
+    iif "wg-ru-eu" oif "wg-ru-clients" accept
+    iif "wg-ru-clients" oif $WAN accept
+    iif $WAN oif "wg-ru-clients" accept
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+
+    oifname $WAN ip saddr {{ wg_client_ipv4_prefix }} masquerade
+  }
+}
