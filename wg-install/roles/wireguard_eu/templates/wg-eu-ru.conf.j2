@@ -6,4 +6,4 @@ MTU = {{ wg_mtu }}
 
 [Peer]
 PublicKey = {{ wg_ru_eu_public_key | trim }}
-AllowedIPs = {{ wg_client_ipv4_prefix }}, {{ wg_client_ipv6_prefix }}
+AllowedIPs = {{ wg_client_ipv4_prefix }}, {{ wg_client_ipv6_prefix }}, {{ wg_tunnel_ipv4_prefix }}, {{ wg_tunnel_ipv6_prefix }}

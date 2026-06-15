@@ -1,0 +1,10 @@
+[Interface]
+PrivateKey = {{ vault_wg_ru_eu_private_key | trim }}
+Address = {{ wg_tunnel_ru_ipv4 }}, {{ wg_tunnel_ru_ipv6 }}
+Table = off
+MTU = {{ wg_mtu }}
+
+[Peer]
+PublicKey = {{ wg_eu_ru_public_key | trim }}
+Endpoint = {{ wg_eu_public_ipv4 }}:{{ wg_tunnel_port }}
+AllowedIPs = 0.0.0.0/0, ::/0

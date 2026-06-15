@@ -57,8 +57,10 @@
   ansible.builtin.command: wg-quick down {{ item.item }}
   changed_when: false
   failed_when: false
-  loop: "{{ wg_start.results }}"
-  when: item.failed
+  loop: "{{ wg_start.results | default([]) }}"
+  when:
+    - wg_start.results is defined
+    - item.failed
   loop_control:
     label: "{{ item.item }}"
 
@@ -66,8 +68,10 @@
   ansible.builtin.systemd:
     name: "wg-quick@{{ item.item }}.service"
     state: started
-  loop: "{{ wg_start.results }}"
-  when: item.failed
+  loop: "{{ wg_start.results | default([]) }}"
+  when:
+    - wg_start.results is defined
+    - item.failed
   loop_control:
     label: "{{ item.item }}"
 

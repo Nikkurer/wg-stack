@@ -9,3 +9,7 @@ bgp_router_id: "x.x.x.x"
 antifilter_communities:
   - "65432:100"
   - "65432:200"
+
+# Set after generating vault keys: wg pubkey < vault_wg_eu_ru_private_key
+wg_eu_ru_public_key: "EU_RU_PUBLIC_KEY_HERE"
+wg_eu_public_ipv4: "y.y.y.y"

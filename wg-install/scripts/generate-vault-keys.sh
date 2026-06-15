@@ -33,7 +33,8 @@ chmod 600 "$VAULT_FILE"
 echo "Written: ${VAULT_FILE}"
 echo
 echo "Public keys (for inventory):"
-echo "  wg_ru_eu_public_key: $(printf '%s' "$RU_EU" | wg pubkey)"
+echo "  wg_ru_eu_public_key (eu.yml): $(printf '%s' "$RU_EU" | wg pubkey)"
+echo "  wg_eu_ru_public_key (ru.yml): $(printf '%s' "$EU_RU" | wg pubkey)"
 echo
 echo "Encrypt for production:"
 echo "  ansible-vault encrypt ${VAULT_FILE}"
