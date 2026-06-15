@@ -18,7 +18,7 @@
 
 - name: Configure IP forwarding
   ansible.builtin.copy:
-    dest: /etc/sysctl.d/99-wg-install.conf
+    dest: /etc/sysctl.d/99-wg.conf
     owner: root
     group: root
     mode: "0644"

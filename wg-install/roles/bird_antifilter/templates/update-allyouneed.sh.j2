@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_DIR="{{ wg_state_dir }}"
+
+curl -fsSL -o "${DATA_DIR}/allyouneed.lst" "{{ allyouneed_url }}"
+
+: > "${DATA_DIR}/allyouneed.bird4"
+while IFS= read -r prefix; do
+  [[ -z "${prefix}" || "${prefix}" =~ ^# ]] && continue
+  echo "route ${prefix} via {{ wg_tunnel_gw4 }};" >> "${DATA_DIR}/allyouneed.bird4"
+done < "${DATA_DIR}/allyouneed.lst"
+
+if systemctl is-active --quiet bird; then
+  birdc configure
+fi

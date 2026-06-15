@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+/usr/local/bin/wg-update-allyouneed.sh
+
+if birdc show protocols all antifilter 2>/dev/null | grep -qi 'Established'; then
+  birdc disable antifilter_fallback 2>/dev/null || true
+else
+  birdc enable antifilter_fallback 2>/dev/null || true
+fi

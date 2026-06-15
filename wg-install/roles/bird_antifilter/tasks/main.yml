@@ -1,0 +1,110 @@
+---
+- name: Validate BIRD settings
+  ansible.builtin.assert:
+    that:
+      - bgp_local_as is defined
+      - bgp_router_id is defined
+      - antifilter_communities | length > 0
+    fail_msg: "RU host requires bgp_local_as, bgp_router_id and antifilter_communities"
+
+- name: Install BIRD 2
+  ansible.builtin.apt:
+    name: bird2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure state directory exists
+  ansible.builtin.file:
+    path: "{{ wg_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy routing helper scripts
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - { src: update-ru-zone.sh.j2, dest: /usr/local/bin/wg-update-ru-zone.sh }
+    - { src: update-allyouneed.sh.j2, dest: /usr/local/bin/wg-update-allyouneed.sh }
+    - { src: bgp-fallback.sh.j2, dest: /usr/local/bin/wg-bgp-fallback.sh }
+    - { src: setup-policy-routing.sh.j2, dest: /usr/local/bin/wg-setup-policy-routing.sh }
+
+- name: Install custom routing table name
+  ansible.builtin.template:
+    src: wg-vpn-rt-table.conf.j2
+    dest: /etc/iproute2/rt_tables.d/wg-vpn.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy policy routing systemd unit
+  ansible.builtin.template:
+    src: wg-policy-routing.service.j2
+    dest: /etc/systemd/system/wg-policy-routing.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Deploy systemd units for zone updates
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: wg-ru-zone.service.j2, dest: /etc/systemd/system/wg-ru-zone.service }
+    - { src: wg-ru-zone.timer.j2, dest: /etc/systemd/system/wg-ru-zone.timer }
+    - { src: wg-allyouneed.service.j2, dest: /etc/systemd/system/wg-allyouneed.service }
+    - { src: wg-allyouneed.timer.j2, dest: /etc/systemd/system/wg-allyouneed.timer }
+  notify: Reload systemd
+
+- name: Generate initial RU zone routes
+  ansible.builtin.command: /usr/local/bin/wg-update-ru-zone.sh
+  changed_when: true
+
+- name: Generate initial allyouneed fallback routes
+  ansible.builtin.command: /usr/local/bin/wg-update-allyouneed.sh
+  changed_when: true
+
+- name: Deploy BIRD configuration
+  ansible.builtin.template:
+    src: bird.conf.j2
+    dest: /etc/bird/bird.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/bird -p -c %s
+  notify: Reload BIRD configuration
+
+- name: Enable policy routing rules
+  ansible.builtin.systemd:
+    name: wg-policy-routing.service
+    enabled: true
+    state: started
+
+- name: Enable and start BIRD
+  ansible.builtin.systemd:
+    name: bird
+    enabled: true
+    state: started
+
+- name: Apply BGP fallback state
+  ansible.builtin.command: /usr/local/bin/wg-bgp-fallback.sh
+  changed_when: true
+
+- name: Enable routing update timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - wg-ru-zone.timer
+    - wg-allyouneed.timer

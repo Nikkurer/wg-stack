@@ -1,0 +1,14 @@
+antifilter_peer_ip: "45.154.73.71"
+antifilter_peer_as: 65432
+antifilter_hold_time: 240
+
+ru_zone_url: "https://www.ipdeny.com/ipblocks/data/countries/ru.zone"
+ru_ipv6_zone_url: "https://www.ipdeny.com/ipv6/ipaddresses/blocks/ru.zone"
+allyouneed_url: "https://antifilter.download/list/allyouneed.lst"
+
+wg_state_dir: "/var/lib/wg"
+wg_tunnel_gw4: "10.245.81.2"
+wg_tunnel_gw6: "fd66:67::2"
+
+wg_vpn_table_id: 51820
+wg_vpn_table_name: wg-vpn

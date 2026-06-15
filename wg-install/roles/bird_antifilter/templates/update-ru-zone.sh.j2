@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_DIR="{{ wg_state_dir }}"
+GW4="$(ip -4 route show default | awk 'NR==1 {print $3}')"
+
+if [[ -z "${GW4}" ]]; then
+  echo "error: default IPv4 gateway not found" >&2
+  exit 1
+fi
+
+curl -fsSL -o "${DATA_DIR}/ru.zone" "{{ ru_zone_url }}"
+curl -fsSL -o "${DATA_DIR}/ru-ipv6.zone" "{{ ru_ipv6_zone_url }}"
+
+: > "${DATA_DIR}/ru.bird4"
+: > "${DATA_DIR}/ru-vpn.bird4"
+while IFS= read -r prefix; do
+  [[ -z "${prefix}" || "${prefix}" =~ ^# ]] && continue
+  echo "route ${prefix} via ${GW4};" >> "${DATA_DIR}/ru.bird4"
+  echo "route ${prefix} via ${GW4};" >> "${DATA_DIR}/ru-vpn.bird4"
+done < "${DATA_DIR}/ru.zone"
+
+: > "${DATA_DIR}/ru-ipv6.bird6"
+while IFS= read -r prefix; do
+  [[ -z "${prefix}" || "${prefix}" =~ ^# ]] && continue
+  echo "route ${prefix} via {{ wg_tunnel_gw6 }};" >> "${DATA_DIR}/ru-ipv6.bird6"
+done < "${DATA_DIR}/ru-ipv6.zone"
+
+echo "route {{ antifilter_peer_ip }}/32 via ${GW4};" > "${DATA_DIR}/peer.bird4"
+
+if systemctl is-active --quiet bird; then
+  birdc configure
+fi
