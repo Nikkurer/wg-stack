@@ -1,0 +1,83 @@
+---
+- name: Reset WireGuard clients interface configuration (remove all client peers)
+  ansible.builtin.template:
+    src: wg-ru-clients.conf.j2
+    dest: /etc/wireguard/wg-ru-clients.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-ru-clients
+  when: "'wireguard_reset_clients' in ansible_run_tags"
+  tags:
+    - wireguard_reset_clients
+    - never
+
+- name: Remove client peer metadata after reset
+  ansible.builtin.file:
+    path: /var/lib/wg/clients
+    state: absent
+  when: "'wireguard_reset_clients' in ansible_run_tags"
+  tags:
+    - wireguard_reset_clients
+    - never
+
+- name: Check existing WireGuard clients configuration
+  ansible.builtin.stat:
+    path: /etc/wireguard/wg-ru-clients.conf
+    checksum_algorithm: sha256
+    get_checksum: true
+  register: wg_ru_clients_conf_before
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Render WireGuard clients interface template
+  ansible.builtin.template:
+    src: wg-ru-clients.conf.j2
+    dest: /etc/wireguard/.wg-ru-clients.conf.new
+    owner: root
+    group: root
+    mode: "0600"
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Merge preserved client peers into WireGuard clients configuration
+  ansible.builtin.script: merge-wg-clients-conf.sh /etc/wireguard/wg-ru-clients.conf /etc/wireguard/.wg-ru-clients.conf.new /etc/wireguard/wg-ru-clients.conf
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Remove temporary WireGuard clients template
+  ansible.builtin.file:
+    path: /etc/wireguard/.wg-ru-clients.conf.new
+    state: absent
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Check merged WireGuard clients configuration
+  ansible.builtin.stat:
+    path: /etc/wireguard/wg-ru-clients.conf
+    checksum_algorithm: sha256
+    get_checksum: true
+  register: wg_ru_clients_conf_after
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Reload WireGuard clients interface when configuration changed
+  ansible.builtin.systemd:
+    name: wg-quick@wg-ru-clients.service
+    state: restarted
+  when:
+    - "'wireguard_reset_clients' not in ansible_run_tags"
+    - not wg_ru_clients_conf_before.stat.exists or wg_ru_clients_conf_before.stat.checksum != wg_ru_clients_conf_after.stat.checksum
+  tags:
+    - wireguard
+    - wireguard_ru

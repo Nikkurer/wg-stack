@@ -15,14 +15,8 @@
     mode: "0600"
   notify: Reload wg-ru-eu
 
-- name: Deploy WireGuard clients interface configuration
-  ansible.builtin.template:
-    src: wg-ru-clients.conf.j2
-    dest: /etc/wireguard/wg-ru-clients.conf
-    owner: root
-    group: root
-    mode: "0600"
-  notify: Reload wg-ru-clients
+- name: Manage WireGuard clients interface configuration
+  ansible.builtin.import_tasks: clients_conf.yml
 
 - name: Enable WireGuard systemd units
   ansible.builtin.systemd:

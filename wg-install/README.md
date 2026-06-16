@@ -75,7 +75,7 @@ make verify
 
 ## Client peers
 
-Плейбук **не создаёт** клиентские peer'ы. Используйте `scripts/wg-client.sh` на сервере:
+Плейбук **не создаёт** клиентские peer'ы. Используйте `scripts/wg-client.sh` на RU-сервере:
 
 ```bash
 sudo cp scripts/wg-client.sh /usr/local/bin/wg-client
@@ -88,7 +88,15 @@ sudo wg-client list
 sudo wg-client remove alice
 ```
 
-Конфиг импортируйте в WireGuard app (Mac/iOS/Android). На RU-клиентах DNS по умолчанию `10.245.80.1` (нужен для доменной маршрутизации).
+**Обычный деплoy (`make deploy`, `--tags wireguard`) сохраняет** существующие client peer'ы в `wg-ru-clients.conf`.
+
+Чтобы **сбросить всех клиентов** (очистить peer'ы и `/var/lib/wg/clients/`):
+
+```bash
+ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients
+```
+
+Конфиг импортируйте в WireGuard app (Mac/iOS/Android). DNS по умолчанию `10.245.80.1` (нужен для доменной маршрутизации).
 
 Ручной пример peer-секции: [`docs/examples/client-peer-ru.conf.example`](docs/examples/client-peer-ru.conf.example)
 
@@ -129,6 +137,7 @@ ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
 ansible-playbook playbooks/site.yml --tags nftables    # только firewall
 ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
 ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
+ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients  # сброс client peer'ов (RU)
 ansible-playbook playbooks/site.yml --limit eu         # только EU
 ansible-playbook playbooks/site.yml --limit ru         # только RU
 ```

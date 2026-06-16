@@ -1,9 +1,16 @@
 # Client peers managed by scripts/wg-client.sh
 #
-# On the server:
+# On the RU server:
 #   sudo cp scripts/wg-client.sh /usr/local/bin/wg-client
 #   sudo cp docs/examples/client-manager.conf.example /etc/wg/client-manager.conf
 #   sudo wg-client add alice
 #
 # Save the printed config and import into WireGuard app on Mac/iOS/Android.
 # Re-print later: sudo wg-client config alice
+#
+# Normal playbook deploy preserves peers between:
+#   # BEGIN wg-client peers
+#   # END wg-client peers
+#
+# To wipe all client peers intentionally:
+#   ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients
