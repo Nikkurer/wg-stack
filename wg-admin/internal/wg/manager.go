@@ -135,7 +135,7 @@ func (m *Manager) GetInterfaceStatus() (*InterfaceStatus, error) {
 	if err != nil {
 		return status, nil
 	}
-	if strings.Contains(string(output), "state UP") {
+	if strings.Contains(string(output), "state UP") || strings.Contains(string(output), "LOWER_UP") {
 		status.State = "UP"
 	}
 
@@ -165,7 +165,9 @@ func (m *Manager) parseWgShowDump(output string) *InterfaceStatus {
 	}
 
 	parts := strings.Fields(lines[0])
-	if len(parts) > 0 {
+	if len(parts) > 1 {
+		status.PublicKey = parts[1]
+	} else if len(parts) > 0 {
 		status.PublicKey = parts[0]
 	}
 

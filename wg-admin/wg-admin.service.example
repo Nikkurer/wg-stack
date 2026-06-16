@@ -1,6 +1,6 @@
 [Unit]
 Description=WireGuard admin API
-After=network.target
+After=network.target wg-quick@wg0.service
 
 [Service]
 # Основная команда запуска
@@ -9,7 +9,8 @@ ExecStart=/usr/local/bin/wg-admin
 # Параметры конфигурации (опционально)
 # ExecStart=/usr/local/bin/wg-admin -socket /var/run/wg-admin.sock -config-dir /etc/wireguard/wg-admin -interface wg0
 
-# Для использования другого интерфейса:
+# Для использования другого интерфейса замените wg0 в After= и -interface:
+# After=network.target wg-quick@wg1.service
 # ExecStart=/usr/local/bin/wg-admin -interface wg1
 
 # Для использования другого пути к сокету:

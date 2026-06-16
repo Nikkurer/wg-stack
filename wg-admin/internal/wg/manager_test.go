@@ -259,7 +259,7 @@ func TestManager_parseWgShowDump_InterfaceAndPeers(t *testing.T) {
 	logger := logger.NewLogger()
 	manager := NewManager("wg0", "/tmp/test", logger)
 
-	output := "iface_public_key\t5252\t(off)\t0\n" +
+	output := "private_key\tiface_public_key\t5252\toff\n" +
 		"peer_key1\t(none)\t192.168.1.1:51820\t10.8.0.2/32,10.8.0.3/32\t1690000100\t123456\t789012\t25\n" +
 		"peer_key2\t(none)\t(none)\t10.8.0.4/32\t0\t0\t0\toff\n"
 

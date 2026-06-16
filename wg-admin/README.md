@@ -91,6 +91,10 @@ Flags:
         Comma-separated UIDs allowed for mutating API calls (empty = no restriction)
   -interface string
         WireGuard interface name (default "wg0")
+  -reconcile-on-start
+        Reconcile drift on startup (default true)
+  -reconcile-source string
+        Drift reconciliation source: storage or wg (default "storage")
 ```
 
 **Подробная документация:**

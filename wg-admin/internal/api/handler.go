@@ -235,6 +235,23 @@ func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
 	h.writeSuccess(w, map[string]interface{}{"peers": peers})
 }
 
+func (h *Handler) ImportFromWG(w http.ResponseWriter, r *http.Request) {
+	if !h.requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	result, err := h.service.ImportFromWG()
+	if err != nil {
+		if strings.Contains(err.Error(), "interface is down") {
+			h.writeError(w, http.StatusBadRequest, "Interface is down")
+			return
+		}
+		h.writeInternalError(w, "Failed to import peers from WireGuard", err)
+		return
+	}
+	h.logMutation(r, "import_from_wg", "imported", len(result.Imported), "updated", len(result.Updated))
+	h.writeSuccess(w, result)
+}
+
 func (h *Handler) ReloadInterface(w http.ResponseWriter, r *http.Request) {
 	if !h.requireMethod(w, r, http.MethodPost) {
 		return

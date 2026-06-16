@@ -419,6 +419,49 @@ curl --unix-socket /var/run/wg-admin.sock http://localhost/peer/drift
 
 ---
 
+#### POST /peer/import-from-wg
+
+Импортирует peer-ы из runtime WireGuard (`wg show`) в storage (JSON-файлы). Конфигурация WireGuard **не изменяется**. Полезно для миграции с ручной настройки WG.
+
+**Запрос:**
+
+Нет параметров.
+
+**Поведение:**
+
+- Peer только в WireGuard → создаётся JSON в storage
+- Peer в обоих источниках, но `allowed_ips` различаются → storage обновляется из WireGuard
+- Peer только в storage → не удаляется
+- Интерфейс DOWN → `400 Bad Request`
+
+**Ответ:**
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "imported": ["base64_key_new"],
+    "updated": ["base64_key_existing"]
+  }
+}
+```
+
+**Ошибки:**
+
+- `400 Bad Request` — интерфейс DOWN
+- `403 Forbidden` — UID клиента не в списке `-allowed-uids` (если флаг задан)
+- `500 Internal Server Error` — ошибка импорта
+
+**Пример с curl:**
+
+```bash
+curl --unix-socket /var/run/wg-admin.sock -X POST http://localhost/peer/import-from-wg
+```
+
+Для полной синхронизации storage → WireGuard после импорта вызовите `POST /interface/reload`.
+
+---
+
 ### Управление интерфейсами
 
 #### POST /interface/reload

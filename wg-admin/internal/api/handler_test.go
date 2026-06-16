@@ -542,6 +542,27 @@ func TestHandler_PeerDrift(t *testing.T) {
 	}
 }
 
+func TestHandler_ImportFromWG(t *testing.T) {
+	logger := logger.NewLogger()
+	tmpDir := t.TempDir()
+	peerStorage := storage.NewPeerStorage(tmpDir, logger)
+	wgManager := &mockWGManager{
+		interfaceStatus: &wg.InterfaceStatus{
+			State: "UP",
+			Peers: []wg.PeerStatus{{PublicKey: generateValidPublicKey(), AllowedIPs: []string{"10.8.0.9/32"}}},
+		},
+	}
+	handler := newTestHandler(&mockConfigManager{}, wgManager, peerStorage, logger)
+
+	req := httptest.NewRequest(http.MethodPost, "/peer/import-from-wg", nil)
+	w := httptest.NewRecorder()
+	handler.ImportFromWG(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("ImportFromWG() status = %d, want %d, body=%s", w.Code, http.StatusOK, w.Body.String())
+	}
+}
+
 func TestHandler_ListPeers(t *testing.T) {
 	logger := logger.NewLogger()
 	tmpDir := t.TempDir()

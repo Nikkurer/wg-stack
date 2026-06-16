@@ -38,6 +38,8 @@ func main() {
 	backupRetain := flag.Int("backup-retain", defaultBackupRetain, "Maximum number of config backups to keep")
 	allowedUIDs := flag.String("allowed-uids", "", "Comma-separated list of UIDs allowed to call mutating API endpoints")
 	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
+	reconcileOnStart := flag.Bool("reconcile-on-start", true, "Reconcile drift on startup")
+	reconcileSource := flag.String("reconcile-source", "storage", "Drift reconciliation source: storage (storage->wg) or wg (wg->storage)")
 	flag.Parse()
 
 	// Initialize logger
@@ -74,6 +76,15 @@ func main() {
 
 	// Initialize API handlers
 	peerService := service.NewPeerService(configManager, wgManager, peerStorage)
+
+	source, err := service.ParseReconcileSource(*reconcileSource)
+	if err != nil {
+		logger.Fatal("Invalid reconcile source", "error", err)
+	}
+	if *reconcileOnStart {
+		service.ReconcileOnStartup(peerService, logger, source)
+	}
+
 	apiHandler := api.NewHandler(peerService, logger)
 
 	// Setup HTTP server
@@ -85,6 +96,7 @@ func main() {
 	mux.HandleFunc("/peer/rotate", api.RequireAllowedUID(allowed, logger, apiHandler.RotatePeer))
 	mux.HandleFunc("/peer/list", apiHandler.ListPeers)
 	mux.HandleFunc("/peer/drift", apiHandler.PeerDrift)
+	mux.HandleFunc("/peer/import-from-wg", api.RequireAllowedUID(allowed, logger, apiHandler.ImportFromWG))
 	mux.HandleFunc("/config/restore", api.RequireAllowedUID(allowed, logger, apiHandler.RestoreConfig))
 	mux.HandleFunc("/interface/reload", api.RequireAllowedUID(allowed, logger, apiHandler.ReloadInterface))
 	mux.HandleFunc("/interface/restart", api.RequireAllowedUID(allowed, logger, apiHandler.RestartInterface))
