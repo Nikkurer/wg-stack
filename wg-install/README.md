@@ -3,7 +3,7 @@
 Ansible-плейбук для установки каскадного WireGuard VPN на двух серверах:
 
 - **RU** — entry-нода, split-маршрутизация (BIRD 2 + antifilter BGP)
-- **EU** — exit-нода, NAT в интернет
+- **EU** — exit-нода, NAT в интернет (только туннель от RU, без прямых клиентов)
 
 Подробная спецификация: [`docs/TZ.md`](docs/TZ.md).
 
@@ -143,12 +143,10 @@ ansible-playbook playbooks/site.yml --limit ru         # только RU
 | 3b | RU-клиент → `.ru` с foreign IP | exit IP RU (`curl 2ip.ru`) |
 | 4 | RU-клиент → зарубежный IP | exit IP EU |
 | 5 | RU-клиент → antifilter IP | exit IP EU |
-| 6 | EU-клиент → интернет | exit IP EU |
-| 7 | EU-клиент IPv6 | GUA из `/64` EU |
-| 8 | RU-клиент IPv6 | через EU |
-| 9 | BGP down → fallback lst | `birdc disable antifilter`, проверить маршруты |
-| 10 | Повторный прогон без даунтайма | второй `make deploy`, `changed=0` |
-| 11 | Смена `antifilter_communities` | изменить inventory + `make deploy-ru` |
+| 6 | RU-клиент IPv6 | через EU |
+| 7 | BGP down → fallback lst | `birdc disable antifilter`, проверить маршруты |
+| 8 | Повторный прогон без даунтайма | второй `make deploy`, `changed=0` |
+| 9 | Смена `antifilter_communities` | изменить inventory + `make deploy-ru` |
 
 ## Структура
 

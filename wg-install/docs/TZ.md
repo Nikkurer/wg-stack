@@ -47,13 +47,11 @@
             ▼            └──────┬───────┘
       SNAT RU                   │
       direct                    ▼
-                         wg-ru-eu ──51821/udp──► EU (wg-eu-ru)
+                         wg-ru-eu ──443/udp──► EU (wg-eu-ru)
                                                     │
                                                SNAT EU
                                                     ▼
                                                Интернет
-
-Клиент ──443/udp──► EU (wg-eu-clients) ──► SNAT EU ──► Интернет
 
 IPv6 RU-клиентов: весь трафик ──► wg-ru-eu ──► EU (на RU нет публичного IPv6)
 ```
@@ -63,9 +61,9 @@ IPv6 RU-клиентов: весь трафик ──► wg-ru-eu ──► EU 
 | Сервер | WireGuard-интерфейсы | Демоны |
 |--------|----------------------|--------|
 | **RU** | `wg-ru-clients`, `wg-ru-eu` | BIRD 2, nftables |
-| **EU** | `wg-eu-ru`, `wg-eu-clients` | nftables |
+| **EU** | `wg-eu-ru` | nftables |
 
-Клиенты могут подключаться к RU или EU независимо. Client peers добавляются вручную.
+Клиенты подключаются только к RU. Client peers добавляются вручную.
 
 ---
 
@@ -77,9 +75,6 @@ IPv6 RU-клиентов: весь трафик ──► wg-ru-eu ──► EU 
 |------------|---------|---------------|
 | RU-клиенты | `10.245.80.0/24` | RU: `10.245.80.1` |
 | Туннель RU↔EU | `10.245.81.0/30` | RU: `.1`, EU: `.2` |
-| EU-клиенты | `10.66.68.0/24` | EU: `10.66.68.1` |
-
-EU-клиенты — отдельная подсеть (не `10.245.80.0/24`), чтобы избежать конфликтов маршрутизации и SNAT.
 
 ### 3.2. IPv6
 
@@ -87,7 +82,6 @@ EU-клиенты — отдельная подсеть (не `10.245.80.0/24`),
 |------------|---------|-----------|
 | RU-клиенты | ULA `fd66:66::/64` | gw `fd66:66::1`; выход только через EU |
 | Туннель RU↔EU | ULA `fd66:67::/64` | RU: `::1`, EU: `::2` |
-| EU-кliенты | GUA из `/64` EU | gw `::1`; адреса из публичного `/64` EU |
 
 **Ограничение:** на RU-сервере нет публичного IPv6. На EU-сервере есть IPv6 `/64`.
 
@@ -95,8 +89,8 @@ EU-клиенты — отдельная подсеть (не `10.245.80.0/24`),
 
 | Сервис | Порт | Протокол |
 |--------|------|----------|
-| WireGuard клиенты (RU, EU) | **443** | UDP (маскировка под QUIC/HTTP3) |
-| Туннель RU↔EU | **51821** | UDP (listen на EU, доступ с IP RU) |
+| WireGuard клиенты (RU) | **443** | UDP (маскировка под QUIC/HTTP3) |
+| Туннель RU↔EU | **443** | UDP (listen на EU, доступ с IP RU) |
 
 ### 3.4. MTU
 
@@ -202,22 +196,17 @@ Example default: `["65432:100", "65432:200"]` (subnet.lst + ipsum.lst).
 - Client peers: **не создаются** плейбуком
 
 **`wg-ru-eu`**
-- Peer → EU (`Endpoint`: публичный IP EU, порт `51821`)
+- Peer → EU (`Endpoint`: публичный IP EU, порт `443`)
 - `AllowedIPs`: `0.0.0.0/0`, `::/0`
 - PersistentKeepalive: не требуется (RU с белым IP)
 
 ### 5.3. EU-сервер
 
 **`wg-eu-ru`**
-- Listen: `:51821/udp`
+- Listen: `:443/udp`
 - Address: `10.245.81.2/30`, `fd66:67::2/64`
 - Peer → RU (public key из vault)
-- `AllowedIPs`: `10.245.80.0/24`, `fd66:66::/64`
-
-**`wg-eu-clients`**
-- Listen: `:443/udp`
-- Address: `10.66.68.1/24`, GUA `::1/64` (из `/64` EU)
-- Client peers: **не создаются** плейбуком
+- `AllowedIPs`: `10.245.80.0/24`, `fd66:66::/64`, `10.245.81.0/30`, `fd66:67::/64`
 
 ### 5.4. Туннель RU↔EU
 
@@ -239,16 +228,13 @@ Example default: `["65432:100", "65432:200"]` (subnet.lst + ipsum.lst).
 | Сервер | Условие | Действие |
 |--------|---------|----------|
 | RU | IPv4 из `10.245.80.0/24`, маршрут direct (не через `wg-ru-eu`) | masquerade на публичном IF |
-| EU | `10.66.68.0/24`, `fd66:68::/64` (EU-клиенты) | masquerade |
 | EU | `10.245.80.0/24`, `fd66:66::/64` (из туннеля RU) | masquerade |
-| EU | IPv6 GUA клиентов | masquerade |
 
 ### 6.3. RU — входящие порты
 
 | Порт | Назначение |
 |------|------------|
 | `443/udp` | WireGuard клиенты |
-| `51821/udp` | Исходящий к EU (ответный трафик) |
 | `179/tcp` | Исходящий BGP к `45.154.73.71` |
 | SSH | Порт из inventory, **без ограничения по IP** |
 
@@ -258,11 +244,10 @@ Forward: `wg-ru-clients` ↔ `wg-ru-eu`, `wg-ru-clients` ↔ WAN.
 
 | Порт | Назначение |
 |------|------------|
-| `443/udp` | WireGuard клиенты |
-| `51821/udp` | Туннель от RU (только source IP = RU public) |
+| `443/udp` | Туннель от RU (только source IP = RU public) |
 | SSH | Порт из inventory, **без ограничения по IP** |
 
-Forward: `wg-eu-ru` → WAN, `wg-eu-clients` → WAN.
+Forward: `wg-eu-ru` → WAN.
 
 ---
 
@@ -274,7 +259,6 @@ Forward: `wg-eu-ru` → WAN, `wg-eu-clients` → WAN.
 vault_wg_ru_clients_private_key
 vault_wg_ru_eu_private_key
 vault_wg_eu_ru_private_key
-vault_wg_eu_clients_private_key
 ```
 
 Public keys вычисляются из private.  
@@ -289,7 +273,7 @@ Public keys вычисляются из private.
 ```yaml
 # inventory/group_vars/all.yml
 wg_client_port: 443
-wg_tunnel_port: 51821
+wg_tunnel_port: 443
 wg_mtu: 1420
 
 # inventory/host_vars/ru.yml
@@ -309,7 +293,6 @@ public_ipv4: "y.y.y.y"
 public_ipv6: "2001:db8::1"       # GUA, /64
 public_interface: eth0
 ssh_port: 22
-wg_eu_clients_ipv6_prefix: "2001:db8:1234::/64"
 ```
 
 ---
@@ -344,7 +327,7 @@ wg-install/
 ├── roles/
 │   ├── wireguard_common/        # пакеты, sysctl, ключи, systemd
 │   ├── wireguard_ru/            # wg-ru-clients, wg-ru-eu
-│   ├── wireguard_eu/            # wg-eu-ru, wg-eu-clients
+│   ├── wireguard_eu/            # wg-eu-ru
 │   ├── bird_antifilter/         # BIRD, ru.zone, allyouneed.lst fallback
 │   └── nftables/                # firewall + NAT
 └── README.md
@@ -359,12 +342,10 @@ wg-install/
 3. RU-клиент → RU IP (не antifilter) → exit IP **RU**
 4. RU-клиент → зарубежный IP → exit IP **EU**
 5. RU-клиент → antifilter IP (в т.ч. в RU-диапазоне) → exit IP **EU**
-6. EU-клиент → exit IP **EU** напрямую
-7. IPv6 EU-клиентов — GUA из `/64`
-8. IPv6 RU-клиентов — через EU
-9. BGP down → fallback `allyouneed.lst` работает (IPv4)
-10. Повторный прогон — без даунтайма, без перегенерации ключей
-11. Изменение `antifilter_communities` в inventory + перекат → новые communities применены
+6. IPv6 RU-клиентов — через EU
+7. BGP down → fallback `allyouneed.lst` работает (IPv4)
+8. Повторный прогон — без даунтайма, без перегенерации ключей
+9. Изменение `antifilter_communities` в inventory + перекат → новые communities применены
 
 ---
 
@@ -372,7 +353,8 @@ wg-install/
 
 | Дата | Решение |
 |------|---------|
-| 2026-06-15 | Клиентский порт 443/udp (QUIC), туннель 51821/udp |
+| 2026-06-15 | Клиентский порт 443/udp (QUIC), туннель RU↔EU 443/udp |
+| 2026-06-15 | Прямые клиенты на EU не используются |
 | 2026-06-15 | РФ-сегмент: ipdeny ru.zone, обновление раз в сутки |
 | 2026-06-15 | Маршрутизация: default → EU; ru.zone → direct; antifilter → EU |
 | 2026-06-15 | Fallback allyouneed.lst при падении BGP (IPv4 only) |

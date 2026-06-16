@@ -3,12 +3,17 @@
   hosts: eu
   gather_facts: false
   tasks:
-    - name: Check WireGuard interfaces are active
-      ansible.builtin.command: systemctl is-active wg-quick@{{ item }}.service
+    - name: Check WireGuard tunnel interface is active
+      ansible.builtin.command: systemctl is-active wg-quick@wg-eu-ru.service
       changed_when: false
-      loop:
-        - wg-eu-ru
-        - wg-eu-clients
+
+    - name: Check tunnel listens on expected port
+      ansible.builtin.shell: wg show wg-eu-ru listen-port
+      args:
+        executable: /bin/bash
+      changed_when: false
+      register: eu_tunnel_port
+      failed_when: eu_tunnel_port.stdout | trim != wg_tunnel_port | string
 
     - name: Check WireGuard tunnel handshake
       ansible.builtin.shell: wg show wg-eu-ru latest-handshakes | awk '{print $2}'

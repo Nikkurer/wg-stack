@@ -1,7 +1,0 @@
-[Interface]
-PrivateKey = {{ vault_wg_eu_clients_private_key | trim }}
-Address = {{ wg_eu_clients_ipv4 }}, {{ wg_eu_clients_ipv6_address }}
-ListenPort = {{ wg_client_port }}
-MTU = {{ wg_mtu }}
-
-# Client peers are managed manually.

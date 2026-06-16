@@ -21,7 +21,6 @@ gen_key() {
 RU_CLIENTS=$(gen_key)
 RU_EU=$(gen_key)
 EU_RU=$(gen_key)
-EU_CLIENTS=$(gen_key)
 
 mkdir -p "$(dirname "$VAULT_FILE")"
 
@@ -30,7 +29,6 @@ cat > "$VAULT_FILE" <<EOF
 vault_wg_ru_clients_private_key: "${RU_CLIENTS}"
 vault_wg_ru_eu_private_key: "${RU_EU}"
 vault_wg_eu_ru_private_key: "${EU_RU}"
-vault_wg_eu_clients_private_key: "${EU_CLIENTS}"
 EOF
 
 chmod 600 "$VAULT_FILE"

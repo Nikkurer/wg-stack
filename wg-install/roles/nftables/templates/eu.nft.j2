@@ -15,7 +15,6 @@ table inet filter {
     ip protocol icmp accept
     ip6 nexthdr icmpv6 accept
     tcp dport {{ ssh_port }} accept
-    udp dport {{ wg_client_port }} accept
     udp dport {{ wg_tunnel_port }} ip saddr $RU_IP accept
   }
 
@@ -24,7 +23,6 @@ table inet filter {
 
     ct state established,related accept
     iifname "wg-eu-ru" oifname $WAN accept
-    iifname "wg-eu-clients" oifname $WAN accept
   }
 
   chain output {
@@ -36,7 +34,7 @@ table ip nat {
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
 
-    oifname $WAN ip saddr { {{ wg_eu_client_ipv4_prefix }}, {{ wg_client_ipv4_prefix }} } masquerade
+    oifname $WAN ip saddr {{ wg_client_ipv4_prefix }} masquerade
   }
 }
 
@@ -45,6 +43,5 @@ table ip6 nat {
     type nat hook postrouting priority srcnat; policy accept;
 
     oifname $WAN ip6 saddr {{ wg_client_ipv6_prefix }} masquerade
-    oifname $WAN meta iifname "wg-eu-clients" masquerade
   }
 }

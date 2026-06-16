@@ -2,12 +2,11 @@ ansible_user: deploy
 ansible_ssh_private_key_file: ~/.ssh/your_deploy_key
 
 wg_client_port: 443
-wg_tunnel_port: 51821
+wg_tunnel_port: 443
 wg_mtu: 1420
 
 wg_client_ipv4_prefix: "10.245.80.0/24"
 wg_tunnel_ipv4_prefix: "10.245.81.0/30"
-wg_eu_client_ipv4_prefix: "10.66.68.0/24"
 
 wg_client_ipv6_prefix: "fd66:66::/64"
 wg_tunnel_ipv6_prefix: "fd66:67::/64"
@@ -21,5 +20,3 @@ wg_key_map:
   eu:
     - name: wg-eu-ru
       vault_var: vault_wg_eu_ru_private_key
-    - name: wg-eu-clients
-      vault_var: vault_wg_eu_clients_private_key

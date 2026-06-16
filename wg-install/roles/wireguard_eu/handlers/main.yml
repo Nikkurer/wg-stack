@@ -3,8 +3,3 @@
   ansible.builtin.systemd:
     name: wg-quick@wg-eu-ru.service
     state: restarted
-
-- name: Reload wg-eu-clients
-  ansible.builtin.systemd:
-    name: wg-quick@wg-eu-clients.service
-    state: restarted

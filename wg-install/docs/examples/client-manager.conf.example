@@ -1,10 +1,7 @@
 # Optional config for scripts/wg-client.sh
-# Copy to /etc/wg/client-manager.conf on the server
+# Copy to /etc/wg/client-manager.conf on the RU server
 
 WG_ENDPOINT="wgrutest.example.com"
 WG_DNS="10.245.80.1"
 WG_CLIENT_PORT="443"
 WG_MTU="1420"
-
-# Set on EU if IPv6 autodetection fails:
-# WG_IPV6_PREFIX="2a14:1e00:3:21::/64"

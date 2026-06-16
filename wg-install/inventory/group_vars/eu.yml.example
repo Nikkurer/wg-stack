@@ -4,8 +4,5 @@ public_ipv6: "2001:db8::1"
 public_interface: ens3
 ssh_port: 22
 
-wg_eu_clients_ipv6_prefix: "2001:db8:1234::/64"
-wg_eu_clients_ipv6_address: "2001:db8:1234::100/128"
-
 # Set after generating vault keys: wg pubkey < vault_wg_ru_eu_private_key
 wg_ru_eu_public_key: "RU_EU_PUBLIC_KEY_HERE"

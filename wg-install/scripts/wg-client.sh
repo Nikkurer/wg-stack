@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manage WireGuard client peers on RU/EU servers.
+# Manage WireGuard client peers on the RU entry node.
 # Usage: sudo ./wg-client.sh add alice
 set -euo pipefail
 
@@ -22,7 +22,7 @@ Commands:
 Options:
   --ipv4 A.B.C.D          Fixed IPv4 (default: next free in subnet)
   --endpoint HOST         Override server endpoint (default: from config or public IP)
-  --dns IP                DNS for client config (default: 10.245.80.1 on RU, 8.8.8.8 on EU)
+  --dns IP                DNS for client config (default: 10.245.80.1)
   --no-ipv6               Skip IPv6 in peer and client config
 
 Examples:
@@ -66,41 +66,16 @@ load_config() {
 }
 
 detect_role() {
-  if ip link show wg-ru-clients &>/dev/null; then
-    ROLE="ru"
-    IFACE="wg-ru-clients"
-    CONF="/etc/wireguard/wg-ru-clients.conf"
-    IPV4_PREFIX="10.245.80.0/24"
-    IPV4_BASE="10.66.66"
-    IPV6_BASE="fd66:66::"
-    if [[ -z "${WG_DNS}" ]]; then
-      WG_DNS="10.245.80.1"
-    fi
-  elif ip link show wg-eu-clients &>/dev/null; then
-    ROLE="eu"
-    IFACE="wg-eu-clients"
-    CONF="/etc/wireguard/wg-eu-clients.conf"
-    IPV4_PREFIX="10.66.68.0/24"
-    IPV4_BASE="10.66.68"
-    if [[ "${WG_NO_IPV6}" != "1" ]]; then
-      detect_eu_ipv6_prefix
-    else
-      IPV6_BASE=""
-    fi
-    if [[ -z "${WG_DNS}" ]]; then
-      WG_DNS="8.8.8.8"
-    fi
-  else
-    die "wg-ru-clients or wg-eu-clients interface not found"
+  ip link show wg-ru-clients &>/dev/null || die "wg-ru-clients interface not found"
+  ROLE="ru"
+  IFACE="wg-ru-clients"
+  CONF="/etc/wireguard/wg-ru-clients.conf"
+  IPV4_PREFIX="10.245.80.0/24"
+  IPV4_BASE="10.66.66"
+  IPV6_BASE="fd66:66::"
+  if [[ -z "${WG_DNS}" ]]; then
+    WG_DNS="10.245.80.1"
   fi
-}
-
-detect_eu_ipv6_prefix() {
-  local local6 prefix
-  local6=$(ip -6 addr show dev "${IFACE}" scope global 2>/dev/null | awk '/inet6/ {print $2; exit}' | cut -d/ -f1)
-  [[ -n "${local6}" ]] || die "no IPv6 on ${IFACE}; set WG_IPV6_PREFIX in ${CONFIG_FILE} or use --no-ipv6"
-  prefix="${local6%:*}::"
-  IPV6_BASE="${prefix}"
 }
 
 server_public_key() {

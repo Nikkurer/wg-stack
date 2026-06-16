@@ -1,12 +1,25 @@
 ---
-- name: Validate EU IPv6 settings
+- name: Validate EU settings
   ansible.builtin.assert:
     that:
       - public_ipv6 is defined
-      - wg_eu_clients_ipv6_prefix is defined
-      - wg_eu_clients_ipv6_address is defined
       - wg_ru_eu_public_key is defined
-    fail_msg: "EU host requires public_ipv6, wg_eu_clients_ipv6_* and wg_ru_eu_public_key"
+    fail_msg: "EU host requires public_ipv6 and wg_ru_eu_public_key"
+
+- name: Stop deprecated wg-eu-clients interface
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-clients.service
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove deprecated wg-eu-clients configuration
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/wireguard/wg-eu-clients.conf
+    - /etc/wireguard/wg-eu-clients.key
 
 - name: Deploy WireGuard tunnel configuration
   ansible.builtin.template:
@@ -17,67 +30,38 @@
     mode: "0600"
   notify: Reload wg-eu-ru
 
-- name: Deploy WireGuard clients interface configuration
-  ansible.builtin.template:
-    src: wg-eu-clients.conf.j2
-    dest: /etc/wireguard/wg-eu-clients.conf
-    owner: root
-    group: root
-    mode: "0600"
-  notify: Reload wg-eu-clients
-
-- name: Enable WireGuard systemd units
+- name: Enable WireGuard systemd unit
   ansible.builtin.systemd:
-    name: "wg-quick@{{ item }}.service"
+    name: wg-quick@wg-eu-ru.service
     enabled: true
     daemon_reload: true
-  loop:
-    - wg-eu-ru
-    - wg-eu-clients
 
-- name: Reset failed WireGuard systemd units
-  ansible.builtin.command: systemctl reset-failed wg-quick@{{ item }}.service
+- name: Reset failed WireGuard systemd unit
+  ansible.builtin.command: systemctl reset-failed wg-quick@wg-eu-ru.service
   changed_when: false
   failed_when: false
-  loop:
-    - wg-eu-ru
-    - wg-eu-clients
 
-- name: Start WireGuard interfaces
+- name: Start WireGuard tunnel interface
   ansible.builtin.systemd:
-    name: "wg-quick@{{ item }}.service"
+    name: wg-quick@wg-eu-ru.service
     state: started
-  loop:
-    - wg-eu-ru
-    - wg-eu-clients
   register: wg_start
   ignore_errors: true
 
 - name: Stop stale WireGuard interface after failed start
-  ansible.builtin.command: wg-quick down {{ item.item }}
+  ansible.builtin.command: wg-quick down wg-eu-ru
   changed_when: false
   failed_when: false
-  loop: "{{ wg_start.results | default([]) }}"
   when:
-    - wg_start.results is defined
-    - item.failed
-  loop_control:
-    label: "{{ item.item }}"
+    - wg_start is failed
 
-- name: Retry WireGuard interface start after cleanup
+- name: Retry WireGuard tunnel interface start after cleanup
   ansible.builtin.systemd:
-    name: "wg-quick@{{ item.item }}.service"
+    name: wg-quick@wg-eu-ru.service
     state: started
-  loop: "{{ wg_start.results | default([]) }}"
   when:
-    - wg_start.results is defined
-    - item.failed
-  loop_control:
-    label: "{{ item.item }}"
+    - wg_start is failed
 
-- name: Verify WireGuard interfaces are active
-  ansible.builtin.command: systemctl is-active wg-quick@{{ item }}.service
+- name: Verify WireGuard tunnel interface is active
+  ansible.builtin.command: systemctl is-active wg-quick@wg-eu-ru.service
   changed_when: false
-  loop:
-    - wg-eu-ru
-    - wg-eu-clients
