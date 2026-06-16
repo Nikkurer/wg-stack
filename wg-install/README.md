@@ -75,16 +75,22 @@ make verify
 
 ## Client peers
 
-Плейбук **не создаёт** клиентские peer'ы. Добавьте их вручную:
-
-- [`docs/examples/client-peer-ru.conf.example`](docs/examples/client-peer-ru.conf.example)
-- [`docs/examples/client-peer-eu.conf.example`](docs/examples/client-peer-eu.conf.example)
-
-После добавления peer на сервере:
+Плейбук **не создаёт** клиентские peer'ы. Используйте `scripts/wg-client.sh` на сервере:
 
 ```bash
-sudo systemctl restart wg-quick@wg-ru-clients   # или wg-eu-clients
+sudo cp scripts/wg-client.sh /usr/local/bin/wg-client
+sudo cp docs/examples/client-manager.conf.example /etc/wg/client-manager.conf
+# отредактируйте WG_ENDPOINT в /etc/wg/client-manager.conf
+
+sudo wg-client add alice              # создать клиента, вывести конфиг
+sudo wg-client config alice > alice.conf
+sudo wg-client list
+sudo wg-client remove alice
 ```
+
+Конфиг импортируйте в WireGuard app (Mac/iOS/Android). Публичный ключ сервера подставляется автоматически.
+
+Ручной пример peer-секции: [`docs/examples/client-peer-ru.conf.example`](docs/examples/client-peer-ru.conf.example)
 
 ## Теги Ansible
 

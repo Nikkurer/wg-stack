@@ -21,10 +21,10 @@ table inet filter {
     type filter hook forward priority filter; policy drop;
 
     ct state established,related accept
-    iif "wg-ru-clients" oif "wg-ru-eu" accept
-    iif "wg-ru-eu" oif "wg-ru-clients" accept
-    iif "wg-ru-clients" oif $WAN accept
-    iif $WAN oif "wg-ru-clients" accept
+    iifname "wg-ru-clients" oifname "wg-ru-eu" accept
+    iifname "wg-ru-eu" oifname "wg-ru-clients" accept
+    iifname "wg-ru-clients" oifname $WAN accept
+    iifname $WAN oifname "wg-ru-clients" accept
   }
 
   chain output {
