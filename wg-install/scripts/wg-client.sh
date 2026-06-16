@@ -22,7 +22,7 @@ Commands:
 Options:
   --ipv4 A.B.C.D          Fixed IPv4 (default: next free in subnet)
   --endpoint HOST         Override server endpoint (default: from config or public IP)
-  --dns IP                DNS for client config (default: 8.8.8.8)
+  --dns IP                DNS for client config (default: 10.245.80.1 on RU, 8.8.8.8 on EU)
   --no-ipv6               Skip IPv6 in peer and client config
 
 Examples:
@@ -53,7 +53,7 @@ require_wg() {
 }
 
 load_config() {
-  WG_DNS="8.8.8.8"
+  WG_DNS=""
   WG_CLIENT_PORT="443"
   WG_MTU="1420"
   WG_ENDPOINT=""
@@ -73,6 +73,9 @@ detect_role() {
     IPV4_PREFIX="10.245.80.0/24"
     IPV4_BASE="10.66.66"
     IPV6_BASE="fd66:66::"
+    if [[ -z "${WG_DNS}" ]]; then
+      WG_DNS="10.245.80.1"
+    fi
   elif ip link show wg-eu-clients &>/dev/null; then
     ROLE="eu"
     IFACE="wg-eu-clients"
@@ -83,6 +86,9 @@ detect_role() {
       detect_eu_ipv6_prefix
     else
       IPV6_BASE=""
+    fi
+    if [[ -z "${WG_DNS}" ]]; then
+      WG_DNS="8.8.8.8"
     fi
   else
     die "wg-ru-clients or wg-eu-clients interface not found"

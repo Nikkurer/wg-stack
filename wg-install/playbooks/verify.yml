@@ -94,3 +94,37 @@
     - name: Check tunnel to EU is reachable
       ansible.builtin.command: ping -c 2 -W 2 10.245.81.2
       changed_when: false
+
+    - name: Check dnsmasq is active
+      ansible.builtin.command: systemctl is-active dnsmasq
+      changed_when: false
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Check domain route monitor is active
+      ansible.builtin.command: systemctl is-active wg-domain-routes.service
+      changed_when: false
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Resolve .ru domain via RU DNS
+      ansible.builtin.command: dig +short {{ domain_ru_verify_domain | default('nic.ru') }} A @{{ domain_ru_dns_address | default('10.245.80.1') }}
+      changed_when: false
+      register: domain_ru_resolve
+      failed_when: domain_ru_resolve.stdout_lines | length == 0
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Seed domain ipset with foreign test IP
+      ansible.builtin.command: ipset add {{ domain_ru_ipset4 | default('domain_ru4') }} {{ domain_ru_verify_test_ip | default('203.0.113.50') }} timeout 60 -exist
+      changed_when: false
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Wait for domain route override
+      ansible.builtin.pause:
+        seconds: 3
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Check domain TLD override routes foreign test IP via RU WAN
+      ansible.builtin.command: ip route get {{ domain_ru_verify_test_ip | default('203.0.113.50') }} from {{ domain_ru_client_route_src | default('10.245.80.10') }} iif wg-ru-clients
+      changed_when: false
+      register: domain_ru_route
+      failed_when: public_interface not in domain_ru_route.stdout
+      when: domain_ru_enabled | default(true) | bool

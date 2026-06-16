@@ -1,0 +1,14 @@
+[Unit]
+Description=WireGuard domain-based route overrides for RU clients
+After=network-online.target wg-quick@wg-ru-clients.service bird.service dnsmasq.service
+Wants=wg-quick@wg-ru-clients.service dnsmasq.service
+PartOf=wg-quick@wg-ru-clients.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/wg-domain-routes.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

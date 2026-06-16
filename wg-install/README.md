@@ -88,9 +88,39 @@ sudo wg-client list
 sudo wg-client remove alice
 ```
 
-Конфиг импортируйте в WireGuard app (Mac/iOS/Android). Публичный ключ сервера подставляется автоматически.
+Конфиг импортируйте в WireGuard app (Mac/iOS/Android). На RU-клиентах DNS по умолчанию `10.245.80.1` (нужен для доменной маршрутизации).
 
 Ручной пример peer-секции: [`docs/examples/client-peer-ru.conf.example`](docs/examples/client-peer-ru.conf.example)
+
+## Доменная маршрутизация (RU)
+
+Для доменов `*.ru`, `*.su`, `*.рф` с зарубежным IP трафик идёт через RU-exit (дополняет `ru.zone` и antifilter).
+
+**Приоритет:** antifilter → domain TLD override → ru.zone → default → EU
+
+Клиенты **должны** использовать DNS `10.245.80.1`. Пересоздайте конфиг:
+
+```bash
+sudo wg-client config alice > alice.conf
+```
+
+Настройка в `inventory/group_vars/ru.yml`:
+
+```yaml
+domain_ru_enabled: true
+domain_ru_tlds: [ru, su, xn--p1ai]
+domain_ru_upstream_dns: [8.8.8.8, 1.1.1.1]
+```
+
+Проверка с клиента:
+
+```bash
+curl https://ipv4-internet.yandex.net/api/v0/ip   # RU exit
+curl https://2ip.ru                               # RU exit, если IP не в antifilter; иначе EU
+curl https://ifconfig.me                          # EU exit
+```
+
+IPv6: foreign AAAA для `.ru` по-прежнему выходит через EU (на RU нет публичного IPv6).
 
 ## Теги Ansible
 
@@ -98,6 +128,7 @@ sudo wg-client remove alice
 ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
 ansible-playbook playbooks/site.yml --tags nftables    # только firewall
 ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
+ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
 ansible-playbook playbooks/site.yml --limit eu         # только EU
 ansible-playbook playbooks/site.yml --limit ru         # только RU
 ```
@@ -108,7 +139,8 @@ ansible-playbook playbooks/site.yml --limit ru         # только RU
 |---|----------|-----|
 | 1 | WG интерфейсы up, туннель RU↔EU | `make verify`, `wg show` |
 | 2 | BGP Established | `birdc show protocols all antifilter` |
-| 3 | RU-клиент → RU IP (не antifilter) | exit IP RU (`curl -4 ifconfig.me`) |
+| 3 | RU-клиент → RU IP (ru.zone) | exit IP RU |
+| 3b | RU-клиент → `.ru` с foreign IP | exit IP RU (`curl 2ip.ru`) |
 | 4 | RU-клиент → зарубежный IP | exit IP EU |
 | 5 | RU-клиент → antifilter IP | exit IP EU |
 | 6 | EU-клиент → интернет | exit IP EU |
@@ -129,10 +161,12 @@ ansible-playbook playbooks/site.yml --limit ru         # только RU
 │   ├── wireguard_eu/
 │   ├── wireguard_ru/
 │   ├── nftables/
-│   └── bird_antifilter/
+│   ├── bird_antifilter/
+│   └── dns_domain_ru/
 ├── inventory/         # example-файлы; live inventory в .gitignore
 ├── scripts/
-│   └── generate-vault-keys.sh
+│   ├── generate-vault-keys.sh
+│   └── wg-client.sh
 └── docs/
     ├── TZ.md
     └── examples/

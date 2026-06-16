@@ -22,3 +22,5 @@
       tags: [nftables]
     - role: bird_antifilter
       tags: [bird, bird_antifilter]
+    - role: dns_domain_ru
+      tags: [dns, domain_ru]

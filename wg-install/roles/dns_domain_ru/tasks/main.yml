@@ -1,0 +1,77 @@
+---
+- name: Configure domain routing on RU
+  when: domain_ru_enabled | bool
+  block:
+    - name: Validate domain routing settings
+      ansible.builtin.assert:
+        that:
+          - domain_ru_tlds | length > 0
+          - domain_ru_upstream_dns | length > 0
+        fail_msg: "domain_ru_tlds and domain_ru_upstream_dns must be non-empty"
+
+    - name: Install dnsmasq and ipset
+      ansible.builtin.apt:
+        name:
+          - dnsmasq
+          - ipset
+          - dnsutils
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure dnsmasq loads drop-in configuration
+      ansible.builtin.lineinfile:
+        path: /etc/dnsmasq.conf
+        regexp: '^#?conf-dir=/etc/dnsmasq\.d/'
+        line: 'conf-dir=/etc/dnsmasq.d/,*.conf'
+        create: false
+      notify: Restart dnsmasq
+
+    - name: Ensure dnsmasq.d directory exists
+      ansible.builtin.file:
+        path: /etc/dnsmasq.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy dnsmasq domain routing config
+      ansible.builtin.template:
+        src: dnsmasq-wg-domains.conf.j2
+        dest: /etc/dnsmasq.d/wg-domain-routing.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart dnsmasq
+
+    - name: Deploy domain route helper script
+      ansible.builtin.template:
+        src: wg-domain-routes.sh.j2
+        dest: /usr/local/bin/wg-domain-routes.sh
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart domain route monitor
+
+    - name: Deploy domain route monitor systemd unit
+      ansible.builtin.template:
+        src: wg-domain-routes.service.j2
+        dest: /etc/systemd/system/wg-domain-routes.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart domain route monitor
+
+    - name: Enable and start dnsmasq
+      ansible.builtin.systemd:
+        name: dnsmasq
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Enable and start domain route monitor
+      ansible.builtin.systemd:
+        name: wg-domain-routes.service
+        enabled: true
+        state: started
+        daemon_reload: true
