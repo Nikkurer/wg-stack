@@ -49,35 +49,53 @@ func NewManagerWithPaths(configDir, systemConfigDir, interfaceName string, peerS
 	}
 }
 
-// GenerateConfig generates WireGuard configuration from stored peers
+var syncconfInterfaceKeys = map[string]struct{}{
+	"privatekey": {},
+	"listenport": {},
+	"fwmark":     {},
+}
+
+// GenerateConfig writes a wg syncconf-compatible config and returns its path.
 func (m *Manager) GenerateConfig() (string, error) {
-	peers, err := m.peerStorage.ListAll()
+	_, syncconfConfig, err := m.buildConfigContent()
 	if err != nil {
-		return "", fmt.Errorf("failed to list peers: %w", err)
-	}
-
-	baseConfig, err := m.readBaseConfig()
-	if err != nil {
-		return "", fmt.Errorf("failed to read base config: %w", err)
-	}
-
-	var peerSections []string
-	for _, peer := range peers {
-		peerSection := m.buildPeerSection(peer)
-		peerSections = append(peerSections, peerSection)
-	}
-
-	fullConfig := baseConfig
-	if len(peerSections) > 0 {
-		fullConfig += "\n\n" + strings.Join(peerSections, "\n\n")
+		return "", err
 	}
 
 	tempConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.conf.tmp", m.interfaceName))
-	if err := os.WriteFile(tempConfigPath, []byte(fullConfig), 0600); err != nil {
+	if err := os.WriteFile(tempConfigPath, []byte(syncconfConfig), 0600); err != nil {
 		return "", fmt.Errorf("failed to write temp config: %w", err)
 	}
 
 	return tempConfigPath, nil
+}
+
+func (m *Manager) buildConfigContent() (fullConfig, syncconfConfig string, err error) {
+	peers, err := m.peerStorage.ListAll()
+	if err != nil {
+		return "", "", fmt.Errorf("failed to list peers: %w", err)
+	}
+
+	baseConfig, err := m.readBaseConfig()
+	if err != nil {
+		return "", "", fmt.Errorf("failed to read base config: %w", err)
+	}
+
+	var peerSections []string
+	for _, peer := range peers {
+		peerSections = append(peerSections, m.buildPeerSection(peer))
+	}
+
+	fullConfig = baseConfig
+	syncconfBase := filterInterfaceSectionForSyncconf(baseConfig)
+	syncconfConfig = syncconfBase
+	if len(peerSections) > 0 {
+		peerBlock := strings.Join(peerSections, "\n\n")
+		fullConfig += "\n\n" + peerBlock
+		syncconfConfig += "\n\n" + peerBlock
+	}
+
+	return fullConfig, syncconfConfig, nil
 }
 
 // ApplyConfig generates and applies the configuration
@@ -92,12 +110,17 @@ func (m *Manager) applyConfigLocked() error {
 		m.logger.Error("Failed to create backup", "error", err)
 	}
 
-	configPath, err := m.GenerateConfig()
+	fullConfig, syncconfConfig, err := m.buildConfigContent()
 	if err != nil {
 		return fmt.Errorf("failed to generate config: %w", err)
 	}
 
-	if err := m.wgManager.ApplyConfig(configPath); err != nil {
+	tempConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.conf.tmp", m.interfaceName))
+	if err := os.WriteFile(tempConfigPath, []byte(syncconfConfig), 0600); err != nil {
+		return fmt.Errorf("failed to write temp config: %w", err)
+	}
+
+	if err := m.wgManager.ApplyConfig(tempConfigPath); err != nil {
 		return fmt.Errorf("failed to apply config: %w", err)
 	}
 
@@ -105,9 +128,9 @@ func (m *Manager) applyConfigLocked() error {
 	if err := os.MkdirAll(m.systemConfigDir, 0750); err != nil {
 		return fmt.Errorf("failed to create system config directory: %w", err)
 	}
-	if err := os.Rename(configPath, finalConfigPath); err != nil {
-		m.logger.Error("Failed to move config to final location", "error", err)
-		return fmt.Errorf("failed to move config to final location: %w", err)
+	if err := os.WriteFile(finalConfigPath, []byte(fullConfig), 0600); err != nil {
+		m.logger.Error("Failed to write system config", "error", err)
+		return fmt.Errorf("failed to write system config: %w", err)
 	}
 
 	m.logger.Info("Configuration applied successfully", "interface", m.interfaceName)
@@ -165,6 +188,89 @@ func extractInterfaceSection(data, interfaceName string) (string, error) {
 	}
 
 	return strings.Join(interfaceLines, "\n"), nil
+}
+
+// filterInterfaceSectionForSyncconf keeps only keys understood by wg syncconf/setconf.
+func filterInterfaceSectionForSyncconf(section string) string {
+	lines := strings.Split(section, "\n")
+	var out []string
+	inInterface := false
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[Interface]") {
+			inInterface = true
+			out = append(out, line)
+			continue
+		}
+		if strings.HasPrefix(trimmed, "[") {
+			break
+		}
+		if !inInterface {
+			continue
+		}
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			out = append(out, line)
+			continue
+		}
+
+		key, _, ok := strings.Cut(trimmed, "=")
+		if !ok {
+			continue
+		}
+		if _, allowed := syncconfInterfaceKeys[strings.ToLower(strings.TrimSpace(key))]; allowed {
+			out = append(out, line)
+		}
+	}
+
+	return strings.Join(out, "\n")
+}
+
+func extractPeerSections(data string) string {
+	lines := strings.Split(data, "\n")
+	var peerBlocks []string
+	var current []string
+	inPeer := false
+
+	flush := func() {
+		if len(current) > 0 {
+			peerBlocks = append(peerBlocks, strings.Join(current, "\n"))
+			current = nil
+		}
+	}
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[Peer]") {
+			flush()
+			current = []string{line}
+			inPeer = true
+			continue
+		}
+		if strings.HasPrefix(trimmed, "[") && inPeer {
+			flush()
+			inPeer = false
+		}
+		if inPeer {
+			current = append(current, line)
+		}
+	}
+	flush()
+
+	return strings.Join(peerBlocks, "\n\n")
+}
+
+func filterConfigForSyncconf(data, interfaceName string) (string, error) {
+	iface, err := extractInterfaceSection(data, interfaceName)
+	if err != nil {
+		return "", err
+	}
+	filtered := filterInterfaceSectionForSyncconf(iface)
+	peers := extractPeerSections(data)
+	if peers == "" {
+		return filtered, nil
+	}
+	return filtered + "\n\n" + peers, nil
 }
 
 func (m *Manager) readBaseConfig() (string, error) {
@@ -458,7 +564,16 @@ func (m *Manager) RestoreConfig(backupName string) (string, error) {
 		return "", fmt.Errorf("failed to write system config: %w", err)
 	}
 
-	if err := m.wgManager.ApplyConfig(systemConfigPath); err != nil {
+	syncconfConfig, err := filterConfigForSyncconf(string(data), m.interfaceName)
+	if err != nil {
+		return "", fmt.Errorf("failed to prepare syncconf config: %w", err)
+	}
+	tempConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.conf.restore.tmp", m.interfaceName))
+	if err := os.WriteFile(tempConfigPath, []byte(syncconfConfig), 0600); err != nil {
+		return "", fmt.Errorf("failed to write temp config: %w", err)
+	}
+
+	if err := m.wgManager.ApplyConfig(tempConfigPath); err != nil {
 		return "", fmt.Errorf("failed to apply config: %w", err)
 	}
 

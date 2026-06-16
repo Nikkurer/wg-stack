@@ -97,7 +97,7 @@ func TestManager_GenerateConfig_UsesBaseConfNotPeerSections(t *testing.T) {
 	manager, tmpDir := setupConfigManager(t)
 
 	basePath := filepath.Join(tmpDir, "interfaces", "wg0.base.conf")
-	baseContent := "[Interface]\nPrivateKey = base_key\n\n[Peer]\nPublicKey = orphan_peer\n"
+	baseContent := "[Interface]\nPrivateKey = base_key\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = orphan_peer\n"
 	if err := os.WriteFile(basePath, []byte(baseContent), 0644); err != nil {
 		t.Fatalf("WriteFile base conf: %v", err)
 	}
@@ -118,5 +118,31 @@ func TestManager_GenerateConfig_UsesBaseConfNotPeerSections(t *testing.T) {
 	}
 	if !strings.Contains(configStr, "PrivateKey = base_key") {
 		t.Errorf("GenerateConfig() should include interface from base conf: %q", configStr)
+	}
+	if strings.Contains(configStr, "Address = 10.0.0.1/24") {
+		t.Errorf("GenerateConfig() should omit wg-quick keys for syncconf: %q", configStr)
+	}
+}
+
+func TestFilterInterfaceSectionForSyncconf(t *testing.T) {
+	input := `[Interface]
+PrivateKey = secret
+Address = 10.7.0.1/24
+ListenPort = 51820
+PostUp = iptables -A FORWARD -i wg0 -j ACCEPT
+`
+	got := filterInterfaceSectionForSyncconf(input)
+
+	if !strings.Contains(got, "PrivateKey = secret") {
+		t.Errorf("filterInterfaceSectionForSyncconf() = %q, want PrivateKey", got)
+	}
+	if !strings.Contains(got, "ListenPort = 51820") {
+		t.Errorf("filterInterfaceSectionForSyncconf() = %q, want ListenPort", got)
+	}
+	if strings.Contains(got, "Address") {
+		t.Errorf("filterInterfaceSectionForSyncconf() = %q, should not contain Address", got)
+	}
+	if strings.Contains(got, "PostUp") {
+		t.Errorf("filterInterfaceSectionForSyncconf() = %q, should not contain PostUp", got)
 	}
 }

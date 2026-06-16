@@ -15,6 +15,7 @@ import (
 
 	"wg-admin/internal/api"
 	"wg-admin/internal/config"
+	"wg-admin/internal/fsutil"
 	"wg-admin/internal/logger"
 	"wg-admin/internal/service"
 	"wg-admin/internal/storage"
@@ -42,21 +43,22 @@ func main() {
 	// Initialize logger
 	logger := logger.NewLogger()
 
-	// Ensure config directory exists
-	if err := os.MkdirAll(*configDir, 0750); err != nil {
-		logger.Fatal("Failed to create config directory", "error", err)
-	}
-
-	// Ensure subdirectories exist
+	// Ensure required directories exist and are writable
 	dirs := []string{
+		*configDir,
 		filepath.Join(*configDir, "peers"),
 		filepath.Join(*configDir, "interfaces"),
 		filepath.Join(*configDir, "backups"),
+		*systemConfigDir,
 	}
 	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0750); err != nil {
-			logger.Fatal("Failed to create directory", "dir", dir, "error", err)
+		if err := fsutil.EnsureDir(dir, 0750); err != nil {
+			logger.Fatal("Failed to prepare directory", "dir", dir, "error", err)
 		}
+	}
+
+	if err := fsutil.CheckParentDirWritable(*socketPath); err != nil {
+		logger.Fatal("Failed to prepare Unix socket path", "socket", *socketPath, "error", err)
 	}
 
 	// Initialize storage

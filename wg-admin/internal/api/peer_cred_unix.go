@@ -47,7 +47,7 @@ func peerCredFromUnixConn(uc *net.UnixConn) (PeerCred, error) {
 			return
 		}
 		cred = PeerCred{
-			PID: ucred.Pid,
+			PID: int(ucred.Pid),
 			UID: int(ucred.Uid),
 			GID: int(ucred.Gid),
 		}

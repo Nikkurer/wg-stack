@@ -68,3 +68,47 @@ func TestManager_ApplyConfig_InvokesBackupAndApply(t *testing.T) {
 		t.Errorf("final config path should exist after apply: %v", err)
 	}
 }
+
+func TestManager_ApplyConfig_PreservesWgQuickKeysInSystemConfig(t *testing.T) {
+	tmpDir := t.TempDir()
+	peersDir := filepath.Join(tmpDir, "peers")
+	interfacesDir := filepath.Join(tmpDir, "interfaces")
+	systemDir := filepath.Join(tmpDir, "system")
+	if err := os.MkdirAll(peersDir, 0755); err != nil {
+		t.Fatalf("MkdirAll peers: %v", err)
+	}
+	if err := os.MkdirAll(interfacesDir, 0755); err != nil {
+		t.Fatalf("MkdirAll interfaces: %v", err)
+	}
+
+	basePath := filepath.Join(interfacesDir, "wg0.base.conf")
+	baseContent := "[Interface]\nPrivateKey = base_key\nAddress = 10.7.0.1/24\nListenPort = 51820\n"
+	if err := os.WriteFile(basePath, []byte(baseContent), 0600); err != nil {
+		t.Fatalf("WriteFile base conf: %v", err)
+	}
+
+	log := logger.NewLogger()
+	peerStorage := storage.NewPeerStorage(peersDir, log)
+	wgManager := &trackingWGManager{}
+	manager := NewManagerWithPaths(tmpDir, systemDir, "wg0", peerStorage, wgManager, log)
+
+	if err := manager.ApplyConfig(); err != nil {
+		t.Fatalf("ApplyConfig() error = %v", err)
+	}
+
+	syncconfContent, err := os.ReadFile(wgManager.lastApplyPath)
+	if err != nil {
+		t.Fatalf("ReadFile syncconf temp: %v", err)
+	}
+	if strings.Contains(string(syncconfContent), "Address = 10.7.0.1/24") {
+		t.Errorf("syncconf config should not contain Address: %q", syncconfContent)
+	}
+
+	finalContent, err := os.ReadFile(filepath.Join(systemDir, "wg0.conf"))
+	if err != nil {
+		t.Fatalf("ReadFile system config: %v", err)
+	}
+	if !strings.Contains(string(finalContent), "Address = 10.7.0.1/24") {
+		t.Errorf("system config should preserve Address: %q", finalContent)
+	}
+}
