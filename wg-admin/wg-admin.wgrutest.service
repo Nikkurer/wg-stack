@@ -1,0 +1,36 @@
+[Unit]
+Description=WireGuard admin API (wgrutest / wg-ru-clients)
+Documentation=https://github.com/
+After=network-online.target wg-quick@wg-ru-clients.service
+Wants=network-online.target
+Requires=wg-quick@wg-ru-clients.service
+
+[Service]
+Type=simple
+User=root
+# Group=wg-admin: RuntimeDirectory (/run/wg-admin) создаётся root:wg-admin,
+# чтобы члены группы wg-admin могли достучаться до сокета после каждого рестарта.
+Group=wg-admin
+
+ExecStart=/usr/local/bin/wg-admin \
+  -socket /run/wg-admin/wg-admin.sock \
+  -socket-group wg-admin \
+  -interface wg-ru-clients \
+  -config-dir /etc/wireguard/wg-admin \
+  -system-config-dir /etc/wireguard \
+  -reconcile-on-start=true \
+  -reconcile-source=storage
+
+RuntimeDirectory=wg-admin
+RuntimeDirectoryMode=0750
+# Сокет: 0660 root:wg-admin (флаг -socket-group); каталог runtime — см. Group= выше.
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/wireguard/wg-admin /etc/wireguard
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

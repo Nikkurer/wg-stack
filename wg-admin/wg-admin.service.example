@@ -20,12 +20,27 @@ ExecStart=/usr/local/bin/wg-admin
 # ExecStart=/usr/local/bin/wg-admin -config-dir /opt/wg-admin
 
 User=root
-Group=root
+# Group=wg-admin: RuntimeDirectory (/run/wg-admin) создаётся root:wg-admin,
+# чтобы члены группы wg-admin могли достучаться до сокета после каждого рестарта.
+Group=wg-admin
 RuntimeDirectory=wg-admin
 RuntimeDirectoryMode=0750
+# Сокет: 0660 root:wg-admin (флаг -socket-group); каталог runtime — см. Group= выше.
+# NoNewPrivileges=yes — процесс и дочерние не получают privs через setuid/setgid
+# PrivateTmp=yes — свой /tmp и /var/tmp (изоляция от других сервисов)
+# ProtectSystem=strict — /usr, /boot, /etc только для чтения; записи — через ReadWritePaths
+# ProtectHome=yes — /home, /root недоступны
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Каталоги, куда wg-admin пишет (должны совпадать с -config-dir и -system-config-dir):
+ReadWritePaths=/etc/wireguard/wg-admin /etc/wireguard
+# Если сокет не в RuntimeDirectory, добавьте каталог сокета, например:
+# ReadWritePaths=/etc/wireguard/wg-admin /etc/wireguard /run
 
-# Ограничить доступ к сокету группой (раскомментируйте и укажите -socket-group):
-# ExecStart=/usr/local/bin/wg-admin -socket-group wg-admin
+# Рекомендуется: сокет внутри RuntimeDirectory (writable без лишнего ReadWritePaths):
+# ExecStart=/usr/local/bin/wg-admin -socket /run/wg-admin/wg-admin.sock -socket-group wg-admin -interface wg0
 
 # Ограничить mutating API по UID (Linux, SO_PEERCRED):
 # ExecStart=/usr/local/bin/wg-admin -allowed-uids 0,1000
