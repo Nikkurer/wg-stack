@@ -99,7 +99,7 @@ Flags:
 
 **Подробная документация:**
 - [CONFIG.md](CONFIG.md) - Детальная документация по конфигурации
-- [API.md](API.md) - Полная документация API endpoints
+- [openapi.yaml](openapi.yaml) - Спецификация API (OpenAPI 3.1)
 
 ## Структура проекта
 
@@ -116,7 +116,7 @@ wg-admin/
 │   └── wg/                # Взаимодействие с WireGuard
 ├── go.mod
 ├── README.md              # Основная документация
-├── API.md                 # Документация API
+├── openapi.yaml           # Спецификация API (OpenAPI 3.1)
 ├── CONFIG.md              # Детальная документация по конфигурации
 ├── wg-admin.service.example  # Пример systemd unit файла
 └── specs.md               # Техническое задание
@@ -183,7 +183,7 @@ go test ./... -v
 ## Документация
 
 - [README.md](README.md) - Основная документация (этот файл)
-- [API.md](API.md) - Полная документация API endpoints
+- [openapi.yaml](openapi.yaml) - Спецификация API (OpenAPI 3.1)
 - [CONFIG.md](CONFIG.md) - Подробная документация по конфигурации
 - [specs.md](specs.md) - Техническое задание
 

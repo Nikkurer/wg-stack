@@ -1,0 +1,718 @@
+openapi: 3.1.0
+info:
+  title: wg-admin API
+  version: 1.0.0
+  description: |
+    HTTP API для управления WireGuard peer-ами и интерфейсами.
+
+    **Транспорт:** HTTP поверх Unix domain socket (не TCP).
+
+    **Сокет по умолчанию:** `/var/run/wg-admin.sock` или `/run/wg-admin/wg-admin.sock`
+    (при `RuntimeDirectory=wg-admin` в systemd).
+
+    **Пример (curl):**
+    ```bash
+    curl --unix-socket /run/wg-admin/wg-admin.sock http://localhost/peer/list
+    ```
+
+    **Авторизация:**
+    - доступ к сокету ограничивается правами файловой системы (обычно `0660 root:wg-admin`);
+    - mutating endpoints (помечены `x-require-allowed-uid`) дополнительно проверяют UID клиента,
+      если задан флаг `-allowed-uids` (Linux, SO_PEERCRED).
+
+    **Поведение:**
+    - операции с peer-ами автоматически применяют конфигурацию через `wg syncconf`;
+    - перед применением создаётся backup;
+    - при ошибке применения выполняется откат изменений в storage.
+
+servers:
+  - url: http://localhost
+    description: |
+      Логический URL для OpenAPI-клиентов. Реальное подключение — через Unix socket.
+    x-unix-socket:
+      default: /var/run/wg-admin.sock
+      example: /run/wg-admin/wg-admin.sock
+
+tags:
+  - name: peers
+    description: Управление peer-ами
+  - name: config
+    description: Управление конфигурацией
+  - name: interface
+    description: Управление интерфейсом WireGuard
+
+paths:
+  /peer/add:
+    post:
+      tags: [peers]
+      summary: Добавить peer
+      description: Добавляет peer в storage и применяет конфигурацию через `wg syncconf`.
+      operationId: addPeer
+      x-require-allowed-uid: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPeerRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/remove:
+    post:
+      tags: [peers]
+      summary: Удалить peer
+      operationId: removePeer
+      x-require-allowed-uid: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemovePeerRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/update:
+    post:
+      tags: [peers]
+      summary: Обновить peer
+      description: |
+        Обновляет только переданные поля. Чтобы очистить `description` или `endpoint`,
+        передайте пустую строку `""`.
+      operationId: updatePeer
+      x-require-allowed-uid: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePeerRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/rotate:
+    post:
+      tags: [peers]
+      summary: Ротация public key peer-а
+      description: |
+        Атомарно заменяет public key, сохраняя остальные параметры.
+        Активные сессии со старым ключом будут разорваны.
+      operationId: rotatePeer
+      x-require-allowed-uid: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotatePeerRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/list:
+    get:
+      tags: [peers]
+      summary: Список peer-ов
+      description: Возвращает peer-ы из storage с runtime-статистикой из `wg show`.
+      operationId: listPeers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PeerListData'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/drift:
+    get:
+      tags: [peers]
+      summary: Drift storage vs WireGuard
+      description: |
+        Сравнивает peer-ы в JSON storage с runtime (`wg show dump`).
+        Сравниваются `public_key` и `allowed_ips`.
+      operationId: peerDrift
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DriftReport'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /peer/import-from-wg:
+    post:
+      tags: [peers]
+      summary: Импорт peer-ов из WireGuard в storage
+      description: |
+        Импортирует peer-ы из runtime в JSON storage. WireGuard не изменяется.
+
+        - только в WG → создаётся JSON;
+        - mismatch `allowed_ips` → storage обновляется из WG;
+        - только в storage → не удаляется.
+
+        Для синхронизации storage → WG после импорта вызовите `POST /interface/reload`.
+      operationId: importFromWG
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportFromWGResult'
+        '400':
+          description: Интерфейс DOWN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Interface is down
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /config/restore:
+    post:
+      tags: [config]
+      summary: Восстановить system config из backup
+      description: |
+        Восстанавливает `{system-config-dir}/{interface}.conf` из backup и применяет через `wg syncconf`.
+        JSON peer-ов в storage не изменяются — возможен drift (см. `GET /peer/drift`).
+        Перед restore создаётся backup текущего system config.
+      operationId: restoreConfig
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreConfigRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RestoreConfigData'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Backup не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Backup not found
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /interface/reload:
+    post:
+      tags: [interface]
+      summary: Применить конфигурацию из storage
+      description: |
+        Регенерирует конфиг из storage и применяет через `wg syncconf`
+        (hot-reload без полного перезапуска `wg-quick`).
+      operationId: reloadInterface
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /interface/restart:
+    post:
+      tags: [interface]
+      summary: Перезапустить интерфейс
+      description: Выполняет `systemctl restart wg-quick@<interface>`.
+      operationId: restartInterface
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /interface/up:
+    post:
+      tags: [interface]
+      summary: Поднять интерфейс
+      description: Выполняет `wg-quick up <interface>`.
+      operationId: upInterface
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /interface/down:
+    post:
+      tags: [interface]
+      summary: Опустить интерфейс
+      description: Выполняет `wg-quick down <interface>`.
+      operationId: downInterface
+      x-require-allowed-uid: true
+      requestBody:
+        required: false
+      responses:
+        '200':
+          $ref: '#/components/responses/OkEmpty'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /interface/status:
+    get:
+      tags: [interface]
+      summary: Статус интерфейса
+      operationId: interfaceStatus
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InterfaceStatus'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    OkResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+        data:
+          description: Полезная нагрузка (если есть)
+
+    ErrorResponse:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          const: error
+        message:
+          type: string
+
+    WireGuardPublicKey:
+      type: string
+      minLength: 44
+      maxLength: 44
+      description: Base64-encoded публичный ключ WireGuard (32 байта после декодирования)
+      example: i6WWJFUdMQZeK+DsN+UUi6K0uHTIQ7M6kGpegKIpplM=
+
+    Cidr:
+      type: string
+      description: IPv4 или IPv6 CIDR
+      example: 10.8.0.2/32
+
+    Endpoint:
+      type: string
+      description: Endpoint в формате host:port
+      example: 1.2.3.4:51820
+
+    PersistentKeepalive:
+      type: integer
+      minimum: 0
+      maximum: 65535
+
+    AddPeerRequest:
+      type: object
+      required: [public_key, allowed_ips]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        allowed_ips:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Cidr'
+        persistent_keepalive:
+          $ref: '#/components/schemas/PersistentKeepalive'
+        description:
+          type: string
+        endpoint:
+          $ref: '#/components/schemas/Endpoint'
+
+    RemovePeerRequest:
+      type: object
+      required: [public_key]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+
+    UpdatePeerRequest:
+      type: object
+      required: [public_key]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        allowed_ips:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Cidr'
+        persistent_keepalive:
+          $ref: '#/components/schemas/PersistentKeepalive'
+        description:
+          type: string
+          nullable: true
+        endpoint:
+          type: string
+          nullable: true
+          description: Пустая строка очищает поле
+
+    RotatePeerRequest:
+      type: object
+      required: [old_public_key, new_public_key]
+      properties:
+        old_public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        new_public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+
+    RestoreConfigRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        backup:
+          type: string
+          description: |
+            Имя backup-файла (например `wg0.conf-20250613-143022`).
+            Если не указан — восстанавливается последний backup.
+          example: wg0.conf-20250613-143022
+
+    RestoreConfigData:
+      type: object
+      required: [restored_from]
+      properties:
+        restored_from:
+          type: string
+
+    PeerStatus:
+      type: object
+      required: [public_key, allowed_ips, transfer_rx, transfer_tx]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        allowed_ips:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cidr'
+        latest_handshake:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix timestamp последнего handshake
+        transfer_rx:
+          type: integer
+          format: int64
+        transfer_tx:
+          type: integer
+          format: int64
+        endpoint:
+          type: string
+        persistent_keepalive:
+          $ref: '#/components/schemas/PersistentKeepalive'
+        description:
+          type: string
+
+    PeerListData:
+      type: object
+      required: [peers]
+      properties:
+        peers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeerStatus'
+
+    DriftPeerSummary:
+      type: object
+      required: [public_key, allowed_ips]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        allowed_ips:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cidr'
+
+    DriftMismatch:
+      type: object
+      required: [public_key, storage, wireguard]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        storage:
+          $ref: '#/components/schemas/DriftPeerSummary'
+        wireguard:
+          $ref: '#/components/schemas/DriftPeerSummary'
+
+    DriftReport:
+      type: object
+      required: [in_sync, only_in_storage, only_in_wireguard, mismatch]
+      properties:
+        in_sync:
+          type: boolean
+        only_in_storage:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftPeerSummary'
+        only_in_wireguard:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftPeerSummary'
+        mismatch:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftMismatch'
+
+    ImportFromWGResult:
+      type: object
+      required: [imported, updated]
+      properties:
+        imported:
+          type: array
+          items:
+            $ref: '#/components/schemas/WireGuardPublicKey'
+        updated:
+          type: array
+          items:
+            $ref: '#/components/schemas/WireGuardPublicKey'
+
+    InterfaceStatus:
+      type: object
+      required: [name, public_key, state, peers]
+      properties:
+        name:
+          type: string
+          example: wg0
+        public_key:
+          type: string
+          description: Публичный ключ интерфейса
+        state:
+          type: string
+          enum: [UP, DOWN]
+        peers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeerStatus'
+
+  responses:
+    OkEmpty:
+      description: Успешный ответ без data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OkResponse'
+          example:
+            status: ok
+
+    BadRequest:
+      description: Неверный запрос или ошибка валидации
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalidBody:
+              value:
+                status: error
+                message: Invalid request body
+            invalidField:
+              value:
+                status: error
+                message: Invalid public_key
+            peerExists:
+              value:
+                status: error
+                message: Peer already exists
+            invalidBackup:
+              value:
+                status: error
+                message: Invalid backup name
+
+    Forbidden:
+      description: UID клиента не в списке `-allowed-uids` (если флаг задан)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Forbidden
+
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Peer not found
+
+    MethodNotAllowed:
+      description: Неверный HTTP-метод
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Method not allowed
+
+    PayloadTooLarge:
+      description: Тело запроса больше 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Request body too large
+
+    InternalError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Internal error

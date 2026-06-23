@@ -4,7 +4,7 @@
 
 **Принципы:**
 - Малые инкрементальные PR, каждый с тестами
-- Обратная совместимость API (JSON-контракты из `API.md`) — unless explicitly noted
+- Обратная совместимость API (JSON-контракты из `openapi.yaml`) — unless explicitly noted
 - Сначала security hotfixes, затем корректность, затем архитектура
 - Не добавлять зависимости без необходимости (stdlib-first)
 
@@ -206,7 +206,7 @@ func (p Paths) SystemConfig() string {
 | `/interface/restart` | `systemctl restart` — только явный admin action |
 | `/interface/up`, `/down` | Оставить `wg-quick` |
 
-Документировать в `API.md`: reload vs restart vs syncconf.
+Документировать в `openapi.yaml`: reload vs restart vs syncconf.
 
 ### 3.3 Backup rotation
 
@@ -366,7 +366,7 @@ PR-9+  Фаза 5–6      Performance + spec gaps (по запросу)
 Каждый PR:
 - `go test ./...`
 - `go test -race ./...` (с фазы 2)
-- Обновление `API.md` / `CONFIG.md` / `README.md` только при изменении поведения
+- Обновление `openapi.yaml` / `CONFIG.md` / `README.md` только при изменении поведения
 
 ---
 
@@ -400,7 +400,7 @@ PR-9+  Фаза 5–6      Performance + spec gaps (по запросу)
 | Риск | Mitigation |
 |------|------------|
 | Filename migration ломает existing peers | Dual-read: hash name + legacy `{key}.json` |
-| API breaking change (UpdatePeer clear semantics) | Document in API.md v2; optional `?v=2` |
+| API breaking change (UpdatePeer clear semantics) | Document in openapi.yaml v2; optional `?v=2` |
 | `wg syncconf` vs `wg-quick reload` divergence | Integration test on real WG (manual/CI optional) |
 | Scope creep в фазе 4 | PeerService без новых features |
 
@@ -412,7 +412,7 @@ PR-9+  Фаза 5–6      Performance + spec gaps (по запросу)
 
 - `README.md` — security section, socket permissions
 - `CONFIG.md` — новые флаги (`-system-config-dir`, `-allowed-uids`)
-- `API.md` — UpdatePeer semantics, новые endpoints (фаза 6)
+- `openapi.yaml` — UpdatePeer semantics, новые endpoints (фаза 6)
 - `specs.md` — только если меняется scope (metadata removal)
 
 ---
