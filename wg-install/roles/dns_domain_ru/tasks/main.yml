@@ -35,6 +35,12 @@
         group: root
         mode: "0755"
 
+    - name: Disable Ubuntu fan dnsmasq drop-in
+      ansible.builtin.file:
+        path: /etc/dnsmasq.d/ubuntu-fan
+        state: absent
+      notify: Restart dnsmasq
+
     - name: Deploy dnsmasq domain routing config
       ansible.builtin.template:
         src: dnsmasq-wg-domains.conf.j2
@@ -43,6 +49,42 @@
         group: root
         mode: "0644"
       notify: Restart dnsmasq
+
+    - name: Ensure dnsmasq systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/dnsmasq.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy dnsmasq dependency on wg-ru-clients
+      ansible.builtin.template:
+        src: dnsmasq.service.d-wg-ru-clients.conf.j2
+        dest: /etc/systemd/system/dnsmasq.service.d/wg-ru-clients.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd
+        - Restart dnsmasq
+
+    - name: Ensure wg-ru-clients systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/wg-quick@wg-ru-clients.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy wg-ru-clients hook to restart dnsmasq
+      ansible.builtin.template:
+        src: wg-quick@wg-ru-clients.service.d-dnsmasq.conf.j2
+        dest: /etc/systemd/system/wg-quick@wg-ru-clients.service.d/dnsmasq.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd
 
     - name: Deploy domain route helper script
       ansible.builtin.template:

@@ -1,0 +1,7 @@
+[Unit]
+After=wg-quick@wg-ru-clients.service
+Wants=wg-quick@wg-ru-clients.service
+
+[Service]
+Restart=on-failure
+RestartSec=5
