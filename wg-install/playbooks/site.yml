@@ -24,3 +24,11 @@
       tags: [bird, bird_antifilter]
     - role: dns_domain_ru
       tags: [dns, domain_ru]
+
+- name: Configure wg-admin
+  hosts: vpn
+  gather_facts: true
+  roles:
+    - role: wg_admin
+      when: wg_admin_enabled | default(false) | bool
+      tags: [wg_admin]

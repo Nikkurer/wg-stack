@@ -1,0 +1,23 @@
+[Unit]
+Description=WireGuard admin API ({{ ansible_hostname }} / {{ wg_admin_interface }})
+After=network-online.target wg-quick@{{ wg_admin_interface }}.service
+Wants=network-online.target
+Requires=wg-quick@{{ wg_admin_interface }}.service
+
+[Service]
+Type=simple
+User=root
+Group={{ wg_admin_socket_group }}
+ExecStart={{ wg_admin_install_path }} -socket {{ wg_admin_socket }}{% if wg_admin_socket_group | length > 0 %} -socket-group {{ wg_admin_socket_group }}{% endif %} -config-dir {{ wg_admin_config_dir }} -system-config-dir {{ wg_admin_system_config_dir }} -interface {{ wg_admin_interface }} -backup-retain {{ wg_admin_backup_retain }} -reconcile-on-start={{ wg_admin_reconcile_on_start | bool | lower }} -reconcile-source {{ wg_admin_reconcile_source }}{% if wg_admin_ip_pool | length > 0 %} -ip-pool {{ wg_admin_ip_pool }}{% endif %}{% if wg_admin_ip_exclude | length > 0 %} -ip-exclude {{ wg_admin_ip_exclude }}{% endif %}{% if wg_admin_allowed_uids_resolved | length > 0 %} -allowed-uids {{ wg_admin_allowed_uids_resolved }}{% endif %}
+
+RuntimeDirectory=wg-admin
+RuntimeDirectoryMode=0750
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ wg_admin_config_dir }} {{ wg_admin_system_config_dir }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

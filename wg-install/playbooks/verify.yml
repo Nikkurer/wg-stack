@@ -133,3 +133,15 @@
       register: domain_ru_route
       failed_when: public_interface not in domain_ru_route.stdout
       when: domain_ru_enabled | default(true) | bool
+
+    - name: Check wg-admin is active
+      ansible.builtin.command: systemctl is-active {{ wg_admin_systemd_unit | default('wg-admin') }}
+      changed_when: false
+      when: wg_admin_enabled | default(false) | bool
+
+    - name: Check wg-admin socket exists
+      ansible.builtin.stat:
+        path: "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
+      register: wg_admin_socket_stat
+      failed_when: not wg_admin_socket_stat.stat.exists
+      when: wg_admin_enabled | default(false) | bool

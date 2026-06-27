@@ -1,0 +1,158 @@
+---
+- name: Validate wg-admin settings
+  ansible.builtin.assert:
+    that:
+      - wg_admin_version | length > 0
+      - wg_admin_github_repo | length > 0
+      - wg_admin_interface | length > 0
+      - wg_admin_reconcile_source in ['storage', 'wg']
+      - wg_admin_arch_map[ansible_architecture] is defined
+    fail_msg: "wg-admin requires version, repo URL, interface and supported architecture"
+
+- name: Resolve wg-admin allowed UIDs from group members
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+  loop: "{{ wg_admin_group_members }}"
+  when:
+    - wg_admin_allowed_uids | length == 0
+    - wg_admin_group_members | length > 0
+  register: wg_admin_member_getent
+
+- name: Build wg-admin allowed UIDs list
+  ansible.builtin.set_fact:
+    wg_admin_allowed_uids_resolved: >-
+      {%- if wg_admin_allowed_uids | length > 0 -%}
+      {{ wg_admin_allowed_uids }}
+      {%- else -%}
+      {%- set uids = [] -%}
+      {%- for r in wg_admin_member_getent.results | default([]) -%}
+      {%- if r.ansible_facts.getent_passwd is defined and r.item in r.ansible_facts.getent_passwd -%}
+      {%- set _ = uids.append(r.ansible_facts.getent_passwd[r.item][1] | string) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ uids | unique | join(',') }}
+      {%- endif -%}
+
+- name: Set empty wg-admin allowed UIDs when not configured
+  ansible.builtin.set_fact:
+    wg_admin_allowed_uids_resolved: ""
+  when: wg_admin_allowed_uids_resolved is not defined
+
+- name: Resolve wg-admin install URL and checksum
+  ansible.builtin.set_fact:
+    wg_admin_install_arch: "{{ wg_admin_arch_map[ansible_architecture] }}"
+    wg_admin_install_url: "{{ wg_admin_github_repo }}/releases/download/v{{ wg_admin_version }}/wg-admin-linux-{{ wg_admin_arch_map[ansible_architecture] }}"
+
+- name: Check wg-admin binary checksum
+  ansible.builtin.command: sha256sum "{{ wg_admin_install_path }}"
+  register: wg_admin_installed_sha
+  changed_when: false
+  failed_when: false
+
+- name: Install wg-admin binary
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmp="$(mktemp)"
+    curl -fsSL -o "$tmp" "{{ wg_admin_install_url }}"
+    echo "{{ wg_admin_checksums[wg_admin_install_arch] }}  $tmp" | sha256sum -c -
+    install -m 0755 "$tmp" "{{ wg_admin_install_path }}"
+    rm -f "$tmp"
+  args:
+    executable: /bin/bash
+  when: wg_admin_checksums[wg_admin_install_arch] not in (wg_admin_installed_sha.stdout | default(''))
+  notify: Restart wg-admin
+
+- name: Ensure wg-admin system group exists
+  ansible.builtin.group:
+    name: "{{ wg_admin_socket_group }}"
+    state: present
+    system: true
+
+- name: Add users to wg-admin group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: "{{ wg_admin_socket_group }}"
+    append: true
+  loop: "{{ wg_admin_group_members }}"
+
+- name: Ensure wg-admin config directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ wg_admin_config_dir }}"
+    - "{{ wg_admin_config_dir }}/peers"
+    - "{{ wg_admin_config_dir }}/interfaces"
+    - "{{ wg_admin_config_dir }}/backups"
+    - "{{ wg_admin_config_dir }}/metadata"
+
+- name: Deploy wg-admin interface base config
+  ansible.builtin.template:
+    src: wg-interface.base.conf.j2
+    dest: "{{ wg_admin_config_dir }}/interfaces/{{ wg_admin_interface }}.base.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  when: wg_admin_manage_base_config | bool
+  notify: Restart wg-admin
+
+- name: Remove wg-admin peer storage on reset
+  ansible.builtin.file:
+    path: "{{ wg_admin_config_dir }}/peers"
+    state: absent
+  when: "'wireguard_reset_clients' in ansible_run_tags"
+  tags:
+    - wireguard_reset_clients
+    - never
+
+- name: Recreate wg-admin peer storage after reset
+  ansible.builtin.file:
+    path: "{{ wg_admin_config_dir }}/peers"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  when: "'wireguard_reset_clients' in ansible_run_tags"
+  tags:
+    - wireguard_reset_clients
+    - never
+  notify: Restart wg-admin
+
+- name: Deploy wg-admin systemd unit
+  ansible.builtin.template:
+    src: wg-admin.service.j2
+    dest: "/etc/systemd/system/{{ wg_admin_systemd_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart wg-admin
+
+- name: Ensure wg-quick systemd drop-in directory exists
+  ansible.builtin.file:
+    path: "/etc/systemd/system/wg-quick@{{ wg_admin_interface }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy wg-quick hook to restart wg-admin
+  ansible.builtin.template:
+    src: wg-quick@.service.d-wg-admin.conf.j2
+    dest: "/etc/systemd/system/wg-quick@{{ wg_admin_interface }}.service.d/wg-admin.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Enable and start wg-admin
+  ansible.builtin.systemd:
+    name: "{{ wg_admin_systemd_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true

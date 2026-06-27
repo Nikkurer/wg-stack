@@ -73,32 +73,47 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --ask-vault-pass
 make verify
 ```
 
-## Client peers
+## Client peers (wg-admin)
 
-Плейбук **не создаёт** клиентские peer'ы. Используйте `scripts/wg-client.sh` на RU-сервере:
+Плейбук деплоит на RU только секцию `[Interface]` в `wg-ru-clients.conf`. **Peer'ы управляются через [wg-admin](https://github.com/Nikkurer/wg-admin)** — роль `wg_admin` ставит бинарник, systemd unit и storage в `/etc/wireguard/wg-admin/`.
 
-```bash
-sudo cp scripts/wg-client.sh /usr/local/bin/wg-client
-sudo cp docs/examples/client-manager.conf.example /etc/wg/client-manager.conf
-# отредактируйте WG_ENDPOINT в /etc/wg/client-manager.conf
+Включение в `inventory/group_vars/ru.yml`:
 
-sudo wg-client add alice              # создать клиента, вывести конфиг
-sudo wg-client config alice > alice.conf
-sudo wg-client list
-sudo wg-client remove alice
+```yaml
+wg_admin_enabled: true
+wg_admin_group_members:
+  - deploy
 ```
 
-**Обычный деплoy (`make deploy`, `--tags wireguard`) сохраняет** существующие client peer'ы в `wg-ru-clients.conf`.
+Полный пример переменных: [`docs/examples/wg-admin.yml.example`](docs/examples/wg-admin.yml.example)
 
-Чтобы **сбросить всех клиентов** (очистить peer'ы и `/var/lib/wg/clients/`):
+### Добавить клиента
+
+На RU-сервере (пользователь из `wg_admin_group_members`):
+
+```bash
+# сгенерировать ключи на клиенте
+wg genkey | tee privatekey | wg pubkey > publickey
+
+# добавить peer (выделит IP из пула)
+docs/examples/wg-admin-peer-add.sh "$(cat publickey)" alice
+
+# или вручную через curl
+curl --unix-socket /run/wg-admin/wg-admin.sock \
+  -X POST http://localhost/peer/add \
+  -H 'Content-Type: application/json' \
+  -d '{"public_key":"<CLIENT_PUBKEY>","description":"alice"}'
+```
+
+Клиентский конфиг собирается вручную: `[Interface]` с приватным ключом клиента, `[Peer]` с публичным ключом RU, `Endpoint = <RU_IP>:443`, `AllowedIPs = 0.0.0.0/0, ::/0`, `DNS = 10.245.80.1`.
+
+**Обычный деплoy** сохраняет peer'ы в wg-admin storage; при старте wg-admin делает reconcile в live WireGuard.
+
+Чтобы **сбросить всех клиентов** (очистить storage и peer'ы):
 
 ```bash
 ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients
 ```
-
-Конфиг импортируйте в WireGuard app (Mac/iOS/Android). DNS по умолчанию `10.245.80.1` (нужен для доменной маршрутизации).
-
-Ручной пример peer-секции: [`docs/examples/client-peer-ru.conf.example`](docs/examples/client-peer-ru.conf.example)
 
 ## Доменная маршрутизация (RU)
 
@@ -106,11 +121,7 @@ ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients
 
 **Приоритет:** antifilter → domain TLD override → ru.zone → default → EU
 
-Клиенты **должны** использовать DNS `10.245.80.1`. Пересоздайте конфиг:
-
-```bash
-sudo wg-client config alice > alice.conf
-```
+Клиенты **должны** использовать DNS `10.245.80.1`. Убедитесь, что в клиентском конфиге указан `DNS = 10.245.80.1`.
 
 Настройка в `inventory/group_vars/ru.yml`:
 
@@ -137,6 +148,7 @@ ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
 ansible-playbook playbooks/site.yml --tags nftables    # только firewall
 ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
 ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
+ansible-playbook playbooks/site.yml --tags wg_admin       # только wg-admin
 ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients  # сброс client peer'ов (RU)
 ansible-playbook playbooks/site.yml --limit eu         # только EU
 ansible-playbook playbooks/site.yml --limit ru         # только RU
@@ -169,14 +181,15 @@ ansible-playbook playbooks/site.yml --limit ru         # только RU
 │   ├── wireguard_ru/
 │   ├── nftables/
 │   ├── bird_antifilter/
-│   └── dns_domain_ru/
+│   ├── dns_domain_ru/
+│   └── wg_admin/
 ├── inventory/         # example-файлы; live inventory в .gitignore
 ├── scripts/
-│   ├── generate-vault-keys.sh
-│   └── wg-client.sh
+│   └── generate-vault-keys.sh
 └── docs/
     ├── TZ.md
     └── examples/
+        └── wg-admin.yml.example
 ```
 
 ## Восстановление RU после сбоя маршрутизации

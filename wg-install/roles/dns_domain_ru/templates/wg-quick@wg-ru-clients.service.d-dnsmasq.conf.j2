@@ -1,2 +1,2 @@
 [Service]
-ExecStartPost=/bin/systemctl try-restart dnsmasq.service
+ExecStartPost=/bin/sh -c '/bin/systemctl try-restart dnsmasq.service &'
