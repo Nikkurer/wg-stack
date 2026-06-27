@@ -1,6 +1,9 @@
 package config
 
-import "wg-admin/internal/storage"
+import (
+	"wg-admin/internal/ippool"
+	"wg-admin/internal/storage"
+)
 
 // ConfigManagerInterface defines the interface for configuration management operations
 type ConfigManagerInterface interface {
@@ -12,5 +15,6 @@ type ConfigManagerInterface interface {
 	RestoreConfig(backupName string) (string, error)
 	GenerateConfig() (string, error)
 	ApplyConfig() error
+	ListAllocatedIPs() (*ippool.AllocatedReport, error)
 }
 

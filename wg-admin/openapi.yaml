@@ -24,6 +24,8 @@ info:
     - операции с peer-ами автоматически применяют конфигурацию через `wg syncconf`;
     - перед применением создаётся backup;
     - при ошибке применения выполняется откат изменений в storage.
+    - если `allowed_ips` не указан в `POST /peer/add`, адрес выделяется из пула (`-ip-pool` или подсеть `Address` в base config);
+    - `-ip-exclude` — список IP, исключённых из автоматического выделения.
 
 servers:
   - url: http://localhost
@@ -40,13 +42,19 @@ tags:
     description: Управление конфигурацией
   - name: interface
     description: Управление интерфейсом WireGuard
+  - name: ip
+    description: Управление IP-адресами
 
 paths:
   /peer/add:
     post:
       tags: [peers]
       summary: Добавить peer
-      description: Добавляет peer в storage и применяет конфигурацию через `wg syncconf`.
+      description: |
+        Добавляет peer в storage и применяет конфигурацию через `wg syncconf`.
+
+        Если `allowed_ips` не указан или пуст, адрес выделяется автоматически из пула
+        (`-ip-pool` или подсеть из `Address` в base config).
       operationId: addPeer
       x-require-allowed-uid: true
       requestBody:
@@ -407,6 +415,31 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /ip/allocated:
+    get:
+      tags: [ip]
+      summary: Занятые IP-адреса
+      description: |
+        Возвращает пул адресов, адреса сервера (из `Address` в base config) и `allowed_ips` всех peer-ов.
+      operationId: listAllocatedIPs
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AllocatedIPsReport'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   schemas:
     OkResponse:
@@ -453,15 +486,16 @@ components:
 
     AddPeerRequest:
       type: object
-      required: [public_key, allowed_ips]
+      required: [public_key]
       properties:
         public_key:
           $ref: '#/components/schemas/WireGuardPublicKey'
         allowed_ips:
           type: array
-          minItems: 1
           items:
             $ref: '#/components/schemas/Cidr'
+          description: |
+            Опционально. Если не указан — выделяется следующий свободный адрес из пула.
         persistent_keepalive:
           $ref: '#/components/schemas/PersistentKeepalive'
         description:
@@ -614,6 +648,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WireGuardPublicKey'
+
+    PeerAllocation:
+      type: object
+      required: [public_key, allowed_ips]
+      properties:
+        public_key:
+          $ref: '#/components/schemas/WireGuardPublicKey'
+        description:
+          type: string
+        allowed_ips:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cidr'
+
+    AllocatedIPsReport:
+      type: object
+      required: [pool, server, peers]
+      properties:
+        pool:
+          type: string
+          description: Пул для автоматического выделения (CIDR)
+          example: 10.245.80.0/24
+        server:
+          type: array
+          description: Address из base config интерфейса
+          items:
+            $ref: '#/components/schemas/Cidr'
+        peers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeerAllocation'
 
     InterfaceStatus:
       type: object

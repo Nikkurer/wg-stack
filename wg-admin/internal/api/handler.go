@@ -223,6 +223,18 @@ func (h *Handler) PeerDrift(w http.ResponseWriter, r *http.Request) {
 	h.writeSuccess(w, report)
 }
 
+func (h *Handler) ListAllocatedIPs(w http.ResponseWriter, r *http.Request) {
+	if !h.requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	report, err := h.service.ListAllocatedIPs()
+	if err != nil {
+		h.writeInternalError(w, "Failed to list allocated IPs", err)
+		return
+	}
+	h.writeSuccess(w, report)
+}
+
 func (h *Handler) ListPeers(w http.ResponseWriter, r *http.Request) {
 	if !h.requireMethod(w, r, http.MethodGet) {
 		return

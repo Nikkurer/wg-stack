@@ -10,12 +10,14 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"wg-admin/internal/api"
 	"wg-admin/internal/config"
 	"wg-admin/internal/fsutil"
+	"wg-admin/internal/ippool"
 	"wg-admin/internal/logger"
 	"wg-admin/internal/service"
 	"wg-admin/internal/storage"
@@ -40,6 +42,8 @@ func main() {
 	interfaceName := flag.String("interface", defaultInterface, "WireGuard interface name")
 	reconcileOnStart := flag.Bool("reconcile-on-start", true, "Reconcile drift on startup")
 	reconcileSource := flag.String("reconcile-source", "storage", "Drift reconciliation source: storage (storage->wg) or wg (wg->storage)")
+	ipPool := flag.String("ip-pool", "", "IPv4/IPv6 CIDR for automatic peer IP allocation (default: inferred from Address in base config)")
+	ipExclude := flag.String("ip-exclude", "", "Comma-separated host IPs excluded from automatic allocation")
 	flag.Parse()
 
 	// Initialize logger
@@ -69,7 +73,17 @@ func main() {
 	// Initialize WireGuard manager
 	wgManager := wg.NewManagerWithOptions(*interfaceName, *configDir, *systemConfigDir, *backupRetain, logger)
 
-	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger)
+	var ipExcludeList []string
+	if *ipExclude != "" {
+		for _, part := range strings.Split(*ipExclude, ",") {
+			part = strings.TrimSpace(part)
+			if part != "" {
+				ipExcludeList = append(ipExcludeList, part)
+			}
+		}
+	}
+	poolCfg := ippool.Config{PoolCIDR: *ipPool, Exclude: ipExcludeList}
+	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger, poolCfg)
 	if err := configManager.EnsureBaseConfig(); err != nil {
 		logger.Fatal("Failed to initialize base config", "error", err)
 	}
@@ -103,6 +117,7 @@ func main() {
 	mux.HandleFunc("/interface/up", api.RequireAllowedUID(allowed, logger, apiHandler.UpInterface))
 	mux.HandleFunc("/interface/down", api.RequireAllowedUID(allowed, logger, apiHandler.DownInterface))
 	mux.HandleFunc("/interface/status", apiHandler.InterfaceStatus)
+	mux.HandleFunc("/ip/allocated", apiHandler.ListAllocatedIPs)
 
 	server := &http.Server{
 		Handler:      mux,

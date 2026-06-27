@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"wg-admin/internal/ippool"
 	"wg-admin/internal/logger"
 	"wg-admin/internal/storage"
 	"wg-admin/internal/validation"
@@ -21,6 +22,7 @@ type Manager struct {
 	peerStorage     *storage.PeerStorage
 	wgManager       wg.WGManagerInterface
 	logger          *logger.Logger
+	ipPool          ippool.Config
 }
 
 // PeerPatch describes optional peer field updates. Nil pointer means "leave unchanged".
@@ -35,9 +37,13 @@ func NewManager(configDir, interfaceName string, peerStorage *storage.PeerStorag
 	return NewManagerWithPaths(configDir, "/etc/wireguard", interfaceName, peerStorage, wgManager, logger)
 }
 
-func NewManagerWithPaths(configDir, systemConfigDir, interfaceName string, peerStorage *storage.PeerStorage, wgManager wg.WGManagerInterface, logger *logger.Logger) *Manager {
+func NewManagerWithPaths(configDir, systemConfigDir, interfaceName string, peerStorage *storage.PeerStorage, wgManager wg.WGManagerInterface, logger *logger.Logger, ipPool ...ippool.Config) *Manager {
 	if systemConfigDir == "" {
 		systemConfigDir = "/etc/wireguard"
+	}
+	var pool ippool.Config
+	if len(ipPool) > 0 {
+		pool = ipPool[0]
 	}
 	return &Manager{
 		configDir:       configDir,
@@ -46,6 +52,7 @@ func NewManagerWithPaths(configDir, systemConfigDir, interfaceName string, peerS
 		peerStorage:     peerStorage,
 		wgManager:       wgManager,
 		logger:          logger,
+		ipPool:          pool,
 	}
 }
 
@@ -312,6 +319,26 @@ func (m *Manager) validateAllowedIPsForPeer(allowedIPs []string, excludeKey stri
 		return err
 	}
 
+	baseConfig, err := m.readBaseConfig()
+	if err != nil {
+		return fmt.Errorf("failed to read base config: %w", err)
+	}
+	for _, addr := range ippool.ParseAddresses(baseConfig) {
+		host, err := ippool.NormalizeHostCIDR(addr)
+		if err != nil {
+			return fmt.Errorf("invalid server address %q: %w", addr, err)
+		}
+		for _, newIP := range allowedIPs {
+			overlap, err := validation.CheckIPOverlap(newIP, host)
+			if err != nil {
+				return err
+			}
+			if overlap {
+				return fmt.Errorf("allowed_ip %s overlaps with server address %s", newIP, addr)
+			}
+		}
+	}
+
 	peers, err := m.peerStorage.ListAll()
 	if err != nil {
 		return fmt.Errorf("failed to list peers: %w", err)
@@ -337,10 +364,46 @@ func (m *Manager) validateAllowedIPsForPeer(allowedIPs []string, excludeKey stri
 	return nil
 }
 
+func (m *Manager) allocatePeerIPLocked() (string, error) {
+	baseConfig, err := m.readBaseConfig()
+	if err != nil {
+		return "", fmt.Errorf("failed to read base config: %w", err)
+	}
+	peers, err := m.peerStorage.ListAll()
+	if err != nil {
+		return "", fmt.Errorf("failed to list peers: %w", err)
+	}
+	return ippool.AllocateNext(m.ipPool, baseConfig, peers)
+}
+
+// ListAllocatedIPs returns server and peer IP allocations for the configured pool.
+func (m *Manager) ListAllocatedIPs() (*ippool.AllocatedReport, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	baseConfig, err := m.readBaseConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read base config: %w", err)
+	}
+	peers, err := m.peerStorage.ListAll()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list peers: %w", err)
+	}
+	return ippool.BuildReport(m.ipPool, baseConfig, peers)
+}
+
 // AddPeer adds a peer and applies configuration
 func (m *Manager) AddPeer(peer *storage.Peer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	if len(peer.AllowedIPs) == 0 {
+		ip, err := m.allocatePeerIPLocked()
+		if err != nil {
+			return fmt.Errorf("failed to allocate peer ip: %w", err)
+		}
+		peer.AllowedIPs = []string{ip}
+	}
 
 	if err := m.validateAllowedIPsForPeer(peer.AllowedIPs, ""); err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"wg-admin/internal/config"
+	"wg-admin/internal/ippool"
 	"wg-admin/internal/storage"
 	"wg-admin/internal/wg"
 )
@@ -45,6 +46,9 @@ func (noopConfigManager) RotatePeer(string, string) error                  { ret
 func (noopConfigManager) RestoreConfig(string) (string, error)             { return "", nil }
 func (noopConfigManager) GenerateConfig() (string, error)                  { return "", nil }
 func (noopConfigManager) ApplyConfig() error                               { return nil }
+func (noopConfigManager) ListAllocatedIPs() (*ippool.AllocatedReport, error) {
+	return &ippool.AllocatedReport{}, nil
+}
 
 func TestPeerService_DetectDrift_InSync(t *testing.T) {
 	svc := NewPeerService(

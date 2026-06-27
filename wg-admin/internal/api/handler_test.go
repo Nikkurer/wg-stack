@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"wg-admin/internal/config"
+	"wg-admin/internal/ippool"
 	"wg-admin/internal/logger"
 	"wg-admin/internal/service"
 	"wg-admin/internal/storage"
@@ -122,6 +123,10 @@ func (m *mockConfigManager) GenerateConfig() (string, error) {
 
 func (m *mockConfigManager) ApplyConfig() error {
 	return m.applyConfigErr
+}
+
+func (m *mockConfigManager) ListAllocatedIPs() (*ippool.AllocatedReport, error) {
+	return &ippool.AllocatedReport{Pool: "10.0.0.0/24"}, nil
 }
 
 func generateValidPublicKey() string {

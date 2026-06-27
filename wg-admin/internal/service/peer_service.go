@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"wg-admin/internal/config"
+	"wg-admin/internal/ippool"
 	"wg-admin/internal/storage"
 	"wg-admin/internal/validation"
 	"wg-admin/internal/wg"
@@ -55,8 +56,10 @@ func (s *PeerService) AddPeer(input AddPeerInput) error {
 	if err := validation.ValidatePublicKey(input.PublicKey); err != nil {
 		return fmt.Errorf("invalid public_key: %w", err)
 	}
-	if err := validation.ValidateAllowedIPs(input.AllowedIPs); err != nil {
-		return fmt.Errorf("invalid allowed_ips: %w", err)
+	if len(input.AllowedIPs) > 0 {
+		if err := validation.ValidateAllowedIPs(input.AllowedIPs); err != nil {
+			return fmt.Errorf("invalid allowed_ips: %w", err)
+		}
 	}
 	if input.Endpoint != "" {
 		if err := validation.ValidateEndpoint(input.Endpoint); err != nil {
@@ -135,6 +138,10 @@ func (s *PeerService) RotatePeer(input RotatePeerInput) error {
 
 func (s *PeerService) RestoreConfig(backupName string) (string, error) {
 	return s.configManager.RestoreConfig(backupName)
+}
+
+func (s *PeerService) ListAllocatedIPs() (*ippool.AllocatedReport, error) {
+	return s.configManager.ListAllocatedIPs()
 }
 
 func (s *PeerService) ListPeers() ([]PeerDTO, error) {
