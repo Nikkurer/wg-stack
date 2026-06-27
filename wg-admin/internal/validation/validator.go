@@ -20,10 +20,6 @@ func ValidatePublicKey(key string) error {
 		return fmt.Errorf("public key must be 44 characters long, got %d", len(key))
 	}
 
-	if strings.Contains(key, "/") {
-		return fmt.Errorf("public key must not contain '/'")
-	}
-
 	// Try to decode as base64
 	decoded, err := base64.StdEncoding.DecodeString(key)
 	if err != nil {

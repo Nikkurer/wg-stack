@@ -51,6 +51,11 @@ func TestValidatePublicKey(t *testing.T) {
 			key:     base64.StdEncoding.EncodeToString([]byte("short")),
 			wantErr: true,
 		},
+		{
+			name:    "valid public key with slash",
+			key:     "Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8=",
+			wantErr: false,
+		},
 	}
 
 	for _, tt := range tests {
