@@ -47,12 +47,10 @@ sudo cp wg-admin /usr/local/bin/wg-admin
 sudo chmod +x /usr/local/bin/wg-admin
 ```
 
-2. Скопируйте systemd unit. Есть два примера:
-   - `wg-admin.service.example` — базовый шаблон
-   - `wg-admin.wgrutest.service` — production-пример с hardening и `RuntimeDirectory`
+2. Скопируйте systemd unit:
 
 ```bash
-sudo cp wg-admin.service.example /etc/systemd/system/wg-admin.service
+sudo cp wg-admin.service /etc/systemd/system/wg-admin.service
 ```
 
 3. Создайте необходимые директории (опционально, создаются автоматически):
@@ -223,8 +221,7 @@ wg-admin/
 │   └── wg/                      # Взаимодействие с WireGuard
 ├── openapi.yaml                 # Спецификация API (OpenAPI 3.1)
 ├── CONFIG.md                    # Документация по конфигурации
-├── wg-admin.service.example     # Пример systemd unit
-└── wg-admin.wgrutest.service    # Пример production unit
+└── wg-admin.service             # systemd unit
 ```
 
 ## Структура данных
