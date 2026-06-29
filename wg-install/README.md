@@ -23,9 +23,10 @@ cp inventory/hosts.yml.example inventory/hosts.yml
 cp inventory/group_vars/all/vars.yml.example inventory/group_vars/all/vars.yml
 cp inventory/group_vars/eu.yml.example inventory/group_vars/eu.yml
 cp inventory/group_vars/ru.yml.example inventory/group_vars/ru.yml
+cp inventory/group_vars/tg_proxy.yml.example inventory/group_vars/tg_proxy.yml
 ```
 
-Заполните реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу.
+Заполните `ansible_domain` и реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу в `inventory/group_vars/all/vars.yml`. SSH-подключение идёт на `<имя_хоста>.<ansible_domain>` (например `wgrutest.example.com`).
 
 **Важно:** используйте каталог `inventory/group_vars/all/`, а не файл `all.yml` рядом с ним — иначе Ansible проигнорирует переменные из `all/`.
 
@@ -141,6 +142,52 @@ curl https://ifconfig.me                          # EU exit
 
 IPv6: foreign AAAA для `.ru` по-прежнему выходит через EU (на RU нет публичного IPv6).
 
+## WireGuard client (Linux-сервер)
+
+Роль `wireguard_client` ставит WG-клиент на Linux-хост (например `tg_proxy`) с автозапуском через `wg-quick@<interface>.service`.
+
+Конфиг **берётся готовым из бота** и кладётся в репозиторий локально:
+
+```
+roles/wireguard_client/files/wg-clients/tgru.conf
+```
+
+```yaml
+wg_client_enabled: true
+```
+
+Имя интерфейса = имя файла без `.conf` (для `tgru.conf` → `wg-quick@tgru`). Файлы с ключами в `.gitignore`.
+
+```bash
+ansible-playbook playbooks/site.yml --tags wireguard_client --limit tgru
+```
+
+Примеры: [`docs/examples/wireguard-client.yml.example`](docs/examples/wireguard-client.yml.example), [`docs/examples/wireguard-client.conf.example`](docs/examples/wireguard-client.conf.example).
+
+## Telegram MTProto proxy (telego)
+
+Опциональный [telEgo](https://github.com/Scratch-net/telego) MTProxy в Docker Compose. Включается переменной `telego_enabled` в `group_vars` или `host_vars` нужного хоста.
+
+```yaml
+telego_enabled: true
+telego_mask_host: www.google.com
+telego_users:
+  - alice
+  - bob
+```
+
+При первом деплое роль **сама генерирует секреты** для каждого имени (`telego generate`) и сохраняет их на сервере в `{{ telego_install_dir }}/secrets-state.yml`. В конце плейбука выводятся готовые ссылки `ee` (FakeTLS) и `dd` для Telegram. В ссылках используется **FQDN** (`telego_proxy_fqdn`, по умолчанию `ansible_host` из inventory), не IP.
+
+Полный пример: [`docs/examples/telego.yml.example`](docs/examples/telego.yml.example)
+
+Ручной override секрета (опционально): `telego_secrets: { alice: "..." }`.
+
+По умолчанию прокси слушает **TCP 443** (WireGuard клиенты — **UDP 443**, конфликта нет). nftables открывает порт при `telego_open_firewall: true`.
+
+```bash
+ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru
+```
+
 ## Теги Ansible
 
 ```bash
@@ -149,6 +196,8 @@ ansible-playbook playbooks/site.yml --tags nftables    # только firewall
 ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
 ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
 ansible-playbook playbooks/site.yml --tags wg_admin       # только wg-admin
+ansible-playbook playbooks/site.yml --tags telego        # только telego MTProxy
+ansible-playbook playbooks/site.yml --tags wireguard_client  # WG-клиент на Linux-хосте
 ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients  # сброс client peer'ов (RU)
 ansible-playbook playbooks/site.yml --limit eu         # только EU
 ansible-playbook playbooks/site.yml --limit ru         # только RU
@@ -182,14 +231,19 @@ ansible-playbook playbooks/site.yml --limit ru         # только RU
 │   ├── nftables/
 │   ├── bird_antifilter/
 │   ├── dns_domain_ru/
-│   └── wg_admin/
+│   ├── wg_admin/
+│   ├── telego/
+│   └── wireguard_client/
 ├── inventory/         # example-файлы; live inventory в .gitignore
 ├── scripts/
 │   └── generate-vault-keys.sh
 └── docs/
     ├── TZ.md
     └── examples/
-        └── wg-admin.yml.example
+        ├── wg-admin.yml.example
+        ├── telego.yml.example
+        ├── wireguard-client.yml.example
+        └── wireguard-client.conf.example
 ```
 
 ## Восстановление RU после сбоя маршрутизации

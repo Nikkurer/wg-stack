@@ -1,0 +1,6 @@
+wg_client_enabled: true
+telego_enabled: true
+telego_mask_host: www.example.com
+telego_users:
+  - alice
+  - bob

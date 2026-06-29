@@ -32,3 +32,19 @@
     - role: wg_admin
       when: wg_admin_enabled | default(false) | bool
       tags: [wg_admin]
+
+- name: Configure telego MTProto proxy
+  hosts: vpn
+  gather_facts: true
+  roles:
+    - role: telego
+      when: telego_enabled | default(false) | bool
+      tags: [telego]
+
+- name: Configure WireGuard client
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: wireguard_client
+      when: wg_client_enabled | default(false) | bool
+      tags: [wireguard_client]

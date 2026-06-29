@@ -1,0 +1,104 @@
+---
+- name: Validate telego settings
+  ansible.builtin.assert:
+    that:
+      - telego_image | length > 0
+      - telego_install_dir | length > 0
+      - telego_mask_host | length > 0
+      - telego_bind_port | int > 0
+      - telego_users | length > 0 or telego_secrets | length > 0
+    fail_msg: "telego requires telego_users and/or telego_secrets, plus image, install dir, mask host and bind port"
+
+- name: Validate telego proxy FQDN
+  ansible.builtin.assert:
+    that:
+      - telego_proxy_fqdn | length > 0
+      - telego_proxy_fqdn is not match('^\\d{1,3}(\\.\\d{1,3}){3}$')
+    fail_msg: "telego_proxy_fqdn must be a domain name (use ansible_host or set explicitly); IP addresses are not allowed in proxy links"
+  when: telego_users | length > 0
+
+- name: Install Docker packages
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Ensure telego install directory exists
+  ansible.builtin.file:
+    path: "{{ telego_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Pull telego image
+  ansible.builtin.command:
+    cmd: docker pull {{ telego_image }}
+  register: telego_image_pull
+  changed_when: telego_image_pull.stdout is search('Downloaded newer image|Pull complete', ignorecase=True)
+
+- name: Manage telego user secrets
+  ansible.builtin.import_tasks: secrets.yml
+  when: telego_users | length > 0
+
+- name: Use manual telego secrets only
+  ansible.builtin.set_fact:
+    telego_secrets_effective: "{{ telego_secrets }}"
+  when:
+    - telego_users | length == 0
+    - telego_secrets | length > 0
+
+- name: Validate telego secrets are ready for deploy
+  ansible.builtin.assert:
+    that:
+      - telego_secrets_effective | default({}) | length > 0
+    fail_msg: "No telego secrets available — check telego_users or telego_secrets"
+
+- name: Deploy telego config
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ telego_install_dir }}/config.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart telego
+
+- name: Deploy telego docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ telego_install_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Restart telego
+
+- name: Pull telego compose images
+  ansible.builtin.command:
+    cmd: docker compose pull
+    chdir: "{{ telego_install_dir }}"
+  register: telego_pull
+  changed_when: telego_pull.rc == 0 and (telego_pull.stdout is search('Pull complete|Downloaded newer image', ignorecase=True))
+
+- name: Ensure telego stack is running
+  ansible.builtin.command:
+    cmd: docker compose up -d --remove-orphans
+    chdir: "{{ telego_install_dir }}"
+  register: telego_up
+  changed_when: >-
+    telego_up.rc == 0 and (
+      telego_up.stdout is search('Started|Recreated|recreate', ignorecase=True)
+      or telego_up.stderr is search('Started|Recreated|recreate', ignorecase=True)
+    )
+
+- name: Show telego proxy links
+  ansible.builtin.import_tasks: show_links.yml
+  when: telego_users | length > 0

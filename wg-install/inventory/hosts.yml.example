@@ -1,12 +1,13 @@
 all:
   children:
+    tg_proxy:
+      hosts:
+        tgru:
     vpn:
       children:
         eu:
           hosts:
             wgnltest:
-              ansible_host: wgnltest.example.com
         ru:
           hosts:
             wgrutest:
-              ansible_host: wgrutest.example.com

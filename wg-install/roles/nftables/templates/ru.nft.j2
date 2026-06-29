@@ -15,6 +15,9 @@ table inet filter {
     ip6 nexthdr icmpv6 accept
     tcp dport {{ ssh_port }} accept
     udp dport {{ wg_client_port }} accept
+{% if telego_enabled | default(false) | bool and telego_open_firewall | default(true) | bool %}
+    tcp dport {{ telego_bind_port }} accept
+{% endif %}
     udp dport 53 iifname "wg-ru-clients" accept
     tcp dport 53 iifname "wg-ru-clients" accept
   }

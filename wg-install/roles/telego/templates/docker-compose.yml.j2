@@ -1,0 +1,12 @@
+# Managed by Ansible — telEgo MTProto proxy
+services:
+  telego:
+    image: {{ telego_image }}
+    container_name: {{ telego_container_name }}
+    restart: unless-stopped
+    ports:
+      - "{{ telego_bind_port }}:{{ telego_bind_port }}"
+    volumes:
+      - ./config.toml:/config.toml:ro
+    cap_add:
+      - NET_BIND_SERVICE

@@ -1,0 +1,11 @@
+# WireGuard client on a Linux server (inventory/group_vars/tg_proxy.yml or host_vars)
+
+wg_client_enabled: true
+
+# Defaults: interface tgru, config file roles/wireguard_client/files/wg-clients/tgru.conf
+# wg_client_interface: tgru
+# wg_client_config_file: tgru.conf
+
+# 1. Get .conf from the bot
+# 2. Save to roles/wireguard_client/files/wg-clients/<hostname>.conf
+# 3. ansible-playbook playbooks/site.yml --tags wireguard_client --limit <hostname>

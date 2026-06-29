@@ -35,6 +35,31 @@
       register: eu_ipv6_exit
       failed_when: eu_ipv6_exit.stdout | trim != (public_ipv6 | split('/') | first)
 
+    - name: Check telego container is running
+      ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ telego_container_name | default('telego') }}
+      changed_when: false
+      register: telego_running
+      failed_when: telego_running.stdout | trim != 'true'
+      when: telego_enabled | default(false) | bool
+
+- name: Verify WireGuard client hosts
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check WireGuard client interface is active
+      ansible.builtin.command: systemctl is-active wg-quick@{{ wg_client_interface | default('wg0') }}.service
+      changed_when: false
+      when: wg_client_enabled | default(false) | bool
+
+    - name: Check WireGuard client tunnel handshake
+      ansible.builtin.shell: wg show {{ wg_client_interface | default('wg0') }} latest-handshakes | awk '{print $2}'
+      args:
+        executable: /bin/bash
+      changed_when: false
+      register: wg_client_handshake
+      failed_when: wg_client_handshake.stdout | int == 0
+      when: wg_client_enabled | default(false) | bool
+
 - name: Verify RU entry node
   hosts: ru
   gather_facts: false
@@ -145,3 +170,10 @@
       register: wg_admin_socket_stat
       failed_when: not wg_admin_socket_stat.stat.exists
       when: wg_admin_enabled | default(false) | bool
+
+    - name: Check telego container is running
+      ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ telego_container_name | default('telego') }}
+      changed_when: false
+      register: telego_running
+      failed_when: telego_running.stdout | trim != 'true'
+      when: telego_enabled | default(false) | bool

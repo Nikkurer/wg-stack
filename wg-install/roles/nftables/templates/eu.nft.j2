@@ -16,6 +16,9 @@ table inet filter {
     ip6 nexthdr icmpv6 accept
     tcp dport {{ ssh_port }} accept
     udp dport {{ wg_tunnel_port }} ip saddr $RU_IP accept
+{% if telego_enabled | default(false) | bool and telego_open_firewall | default(true) | bool %}
+    tcp dport {{ telego_bind_port }} accept
+{% endif %}
   }
 
   chain forward {

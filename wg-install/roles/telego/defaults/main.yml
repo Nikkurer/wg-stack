@@ -1,0 +1,37 @@
+---
+telego_enabled: false
+
+telego_image: scratchnet/telego:latest
+telego_container_name: telego
+telego_install_dir: /opt/telego
+
+telego_bind_address: "0.0.0.0"
+telego_bind_port: 443
+
+telego_mask_host: www.google.com
+telego_mask_port: 443
+
+telego_log_level: info
+telego_proxy_protocol: false
+telego_max_connections_per_ip: 0
+telego_max_ips_per_user: 0
+telego_handshake_timeout: "5s"
+telego_ip_block_timeout: "5m"
+
+telego_metrics_enabled: false
+telego_metrics_bind: "127.0.0.1:9090"
+telego_metrics_path: /metrics
+
+telego_upstream_socks5: ""
+
+# Users to provision (secrets auto-generated on first deploy).
+telego_users: []
+
+# Optional manual secrets (override auto-generated values for same name).
+telego_secrets: {}
+
+telego_secrets_state_file: "{{ telego_install_dir }}/secrets-state.yml"
+# FQDN for Telegram proxy links (not an IP).
+telego_proxy_fqdn: "{{ ansible_host }}"
+
+telego_open_firewall: true

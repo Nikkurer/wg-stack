@@ -1,0 +1,11 @@
+---
+- name: Show telego proxy links
+  ansible.builtin.debug:
+    msg: |
+      telego user: {{ item }} (server={{ telego_proxy_fqdn }})
+        FakeTLS (ee): {{ telego_state.users[item].ee_link | telego_normalize_proxy_link(telego_proxy_fqdn, telego_bind_port | string) }}
+        Raw (dd):     {{ telego_state.users[item].dd_link | telego_normalize_proxy_link(telego_proxy_fqdn, telego_bind_port | string) }}
+  loop: "{{ telego_users }}"
+  when: item in telego_state.users
+  loop_control:
+    label: "{{ item }}"
