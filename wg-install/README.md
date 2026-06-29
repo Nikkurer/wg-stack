@@ -185,7 +185,8 @@ telego_users:
 По умолчанию прокси слушает **TCP 443** (WireGuard клиенты — **UDP 443**, конфликта нет). nftables открывает порт при `telego_open_firewall: true`.
 
 ```bash
-ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru
+ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru   # telego на RU entry
+ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_proxy
 ```
 
 ## Теги Ansible

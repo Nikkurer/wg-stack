@@ -34,7 +34,7 @@
       tags: [wg_admin]
 
 - name: Configure telego MTProto proxy
-  hosts: vpn
+  hosts: all
   gather_facts: true
   roles:
     - role: telego
