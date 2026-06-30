@@ -14,3 +14,7 @@ done < "${DATA_DIR}/allyouneed.lst"
 if systemctl is-active --quiet bird; then
   birdc configure
 fi
+
+if systemctl is-enabled --quiet wg-domain-routes.service 2>/dev/null; then
+  systemctl try-restart wg-domain-routes.service
+fi

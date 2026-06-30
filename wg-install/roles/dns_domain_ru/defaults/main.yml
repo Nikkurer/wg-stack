@@ -24,6 +24,7 @@ domain_ru_ipset_timeout: 3600
 domain_ru_route_metric: 45
 domain_ru_poll_interval: 2
 domain_ru_verify_domain: "nic.ru"
+domain_ru_verify_foreign_domain: "2ip.ru"
 domain_ru_verify_test_ip: "203.0.113.50"
 
 # Optional future external list (unused until set)

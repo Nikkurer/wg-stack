@@ -117,3 +117,13 @@
         enabled: true
         state: started
         daemon_reload: true
+
+    - name: Refresh policy routing rules after deploy
+      ansible.builtin.systemd:
+        name: wg-policy-routing.service
+        state: restarted
+
+    - name: Refresh domain route monitor after deploy
+      ansible.builtin.systemd:
+        name: wg-domain-routes.service
+        state: restarted

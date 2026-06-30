@@ -31,3 +31,7 @@ echo "route {{ antifilter_peer_ip }}/32 via ${GW4};" > "${DATA_DIR}/peer.bird4"
 if systemctl is-active --quiet bird; then
   birdc configure
 fi
+
+if systemctl is-enabled --quiet wg-domain-routes.service 2>/dev/null; then
+  systemctl try-restart wg-domain-routes.service
+fi

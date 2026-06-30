@@ -1,7 +1,7 @@
 [Unit]
 Description=WireGuard domain-based route overrides for RU clients
-After=network-online.target wg-quick@wg-ru-clients.service bird.service dnsmasq.service
-Wants=wg-quick@wg-ru-clients.service dnsmasq.service
+After=network-online.target wg-quick@wg-ru-clients.service wg-policy-routing.service bird.service dnsmasq.service
+Wants=wg-quick@wg-ru-clients.service wg-policy-routing.service dnsmasq.service
 PartOf=wg-quick@wg-ru-clients.service
 
 [Service]

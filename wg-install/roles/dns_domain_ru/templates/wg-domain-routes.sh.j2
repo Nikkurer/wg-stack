@@ -28,7 +28,7 @@ route_is_direct_ru_v4() {
   local ip="$1"
   local out
   out="$(ip -4 route get "${ip}" from "${CLIENT_SRC}" iif wg-ru-clients 2>/dev/null || true)"
-  echo "${out}" | grep -q "dev ${WAN_IF}"
+  [[ "${out}" == *"dev ${WAN_IF}"* ]]
 }
 
 route_is_antifilter_v4() {
@@ -60,7 +60,7 @@ add_route_v4() {
 
   local out
   out="$(ip -4 route get "${ip}" from "${CLIENT_SRC}" iif wg-ru-clients 2>/dev/null || true)"
-  if echo "${out}" | grep -q "dev wg-ru-eu"; then
+  if [[ "${out}" == *"dev wg-ru-eu"* ]]; then
     ip -4 route replace "${ip}/32" via "${WAN_GW4}" dev "${WAN_IF}" \
       table "${RT_TABLE}" metric "${ROUTE_METRIC}" protocol static
   fi
@@ -88,10 +88,8 @@ sync_ipset4_routes() {
   while read -r ip; do
     [[ -n "${ip}" ]] || continue
     current["${ip}"]=1
-    if [[ -z "${TRACKED4[${ip}]:-}" ]]; then
-      add_route_v4 "${ip}"
-      TRACKED4["${ip}"]=1
-    fi
+    add_route_v4 "${ip}"
+    TRACKED4["${ip}"]=1
   done < <(list_ipset4)
 
   for ip in "${!TRACKED4[@]}"; do

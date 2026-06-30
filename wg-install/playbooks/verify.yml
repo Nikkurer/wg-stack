@@ -159,6 +159,25 @@
       failed_when: public_interface not in domain_ru_route.stdout
       when: domain_ru_enabled | default(true) | bool
 
+    - name: Resolve foreign-hosted .ru domain via RU DNS
+      ansible.builtin.command: dig +short {{ domain_ru_verify_foreign_domain | default('2ip.ru') }} A @{{ domain_ru_dns_address | default('10.245.80.1') }}
+      changed_when: false
+      register: domain_ru_foreign_resolve
+      failed_when: domain_ru_foreign_resolve.stdout_lines | length == 0
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Wait for domain route override on resolved .ru IP
+      ansible.builtin.pause:
+        seconds: 3
+      when: domain_ru_enabled | default(true) | bool
+
+    - name: Check resolved foreign .ru domain routes via RU WAN
+      ansible.builtin.command: ip route get {{ domain_ru_foreign_resolve.stdout_lines | first }} from {{ domain_ru_client_route_src | default('10.245.80.10') }} iif wg-ru-clients
+      changed_when: false
+      register: domain_ru_foreign_route
+      failed_when: public_interface not in domain_ru_foreign_route.stdout
+      when: domain_ru_enabled | default(true) | bool
+
     - name: Check wg-admin is active
       ansible.builtin.command: systemctl is-active {{ wg_admin_systemd_unit | default('wg-admin') }}
       changed_when: false
