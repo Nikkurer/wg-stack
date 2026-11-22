@@ -1,0 +1,18 @@
+[Unit]
+Description=AmneziaWG container {{ amneziawg_interface }}
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f amneziawg-{{ amneziawg_interface }}
+ExecStart=/usr/bin/docker run --init --rm --name amneziawg-{{ amneziawg_interface }} --network {{ amneziawg_network_mode }} --cap-add NET_ADMIN --device /dev/net/tun:/dev/net/tun --env-file {{ amneziawg_config_dir }}/environment --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv4.conf.all.src_valid_mark=1 -v {{ amneziawg_config_dir }}/config:/config {{ amneziawg_image }}
+ExecStop=-/usr/bin/docker stop -t 20 amneziawg-{{ amneziawg_interface }}
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+TimeoutStopSec=40
+
+[Install]
+WantedBy=multi-user.target

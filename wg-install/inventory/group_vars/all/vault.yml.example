@@ -4,3 +4,15 @@
 vault_wg_ru_clients_private_key: "REPLACE_ME"
 vault_wg_ru_eu_private_key: "REPLACE_ME"
 vault_wg_eu_ru_private_key: "REPLACE_ME"
+
+
+# AmneziaWG keys and shared protocol parameters
+vault_amneziawg_ru_clients_private_key: "REPLACE_ME"
+vault_amneziawg_ru_eu_private_key: "REPLACE_ME"
+vault_amneziawg_eu_ru_private_key: "REPLACE_ME"
+vault_amneziawg_ru_clients_public_key: "REPLACE_ME"
+vault_amneziawg_clients_header_protection_key: "REPLACE_ME"
+vault_amneziawg_tunnel_header_protection_key: "REPLACE_ME"
+vault_amneziawg_ru_clients_public_key: "REPLACE_ME"
+# Add private/public key pairs here for clients managed by Ansible.
+vault_amneziawg_clients: {}

@@ -1,0 +1,53 @@
+---
+- name: Validate interface config variables
+  ansible.builtin.assert:
+    that:
+      - amneziawg_interface is defined
+      - amneziawg_config is defined
+      - amneziawg_private_key is defined
+      - amneziawg_header_key is defined
+      - amneziawg_header_key | length == 44
+    fail_msg: "AmneziaWG interface variables are incomplete"
+  no_log: true
+
+- name: Create interface config directories
+  ansible.builtin.file:
+    path: "{{ amneziawg_config_dir }}/config/wg_confs"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy interface environment
+  ansible.builtin.template:
+    src: environment.j2
+    dest: "{{ amneziawg_config_dir }}/environment"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart AmneziaWG interface
+
+- name: Deploy AmneziaWG configuration
+  ansible.builtin.template:
+    src: "{{ amneziawg_config_template }}"
+    dest: "{{ amneziawg_config_dir }}/config/wg_confs/{{ amneziawg_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart AmneziaWG interface
+
+- name: Deploy interface systemd unit
+  ansible.builtin.template:
+    src: amneziawg.service.j2
+    dest: "/etc/systemd/system/amneziawg-{{ amneziawg_interface }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Enable and start AmneziaWG interface container
+  ansible.builtin.systemd:
+    name: "amneziawg-{{ amneziawg_interface }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true

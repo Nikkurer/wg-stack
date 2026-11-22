@@ -1,0 +1,14 @@
+---
+- name: Configure EU to RU tunnel
+  ansible.builtin.include_role:
+    name: amneziawg_common
+    tasks_from: container
+  vars:
+    amneziawg_interface: wg-eu-ru
+    amneziawg_config_dir: "{{ amneziawg_eu_ru_config_dir }}"
+    amneziawg_config_template: wg-eu-ru.conf.j2
+    amneziawg_private_key: "{{ vault_amneziawg_eu_ru_private_key }}"
+    amneziawg_header_key: "{{ vault_amneziawg_tunnel_header_protection_key }}"
+    amneziawg_config:
+      ipv4: "{{ wg_tunnel_eu_ipv4 }}"
+      ipv6: "{{ wg_tunnel_eu_ipv6 }}"

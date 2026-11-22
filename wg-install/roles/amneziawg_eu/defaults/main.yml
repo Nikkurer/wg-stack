@@ -1,0 +1,2 @@
+---
+amneziawg_eu_ru_config_dir: "{{ amneziawg_root_dir }}/wg-eu-ru"

@@ -2,11 +2,12 @@ ANSIBLE ?= PYENV_VERSION=ansible ansible-playbook
 PLAYBOOK ?= playbooks/site.yml
 VERIFY ?= playbooks/verify.yml
 
-.PHONY: help vault-keys syntax-check deploy deploy-eu deploy-ru verify ping
+.PHONY: help vault-keys amneziawg-vault-keys syntax-check deploy deploy-eu deploy-ru verify ping
 
 help:
 	@echo "Targets:"
-	@echo "  vault-keys    Generate WireGuard keys into inventory/group_vars/all/vault.yml"
+	@echo "  vault-keys    Generate WireGuard keys into inventory/group_vars/all/vault.yml
+	@echo "  amneziawg-vault-keys  Generate AmneziaWG keys into Ansible Vault""
 	@echo "  syntax-check  Validate Ansible playbooks"
 	@echo "  ping          Check SSH connectivity to EU and RU hosts"
 	@echo "  deploy        Full deploy (EU, then RU)"
@@ -16,6 +17,9 @@ help:
 
 vault-keys:
 	./scripts/generate-vault-keys.sh
+
+amneziawg-vault-keys:
+	./scripts/generate-amneziawg-vault-keys.sh
 
 syntax-check:
 	$(ANSIBLE) --syntax-check $(PLAYBOOK)

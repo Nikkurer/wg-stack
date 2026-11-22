@@ -270,3 +270,13 @@ sudo ip route del default dev wg-ru-eu 2>/dev/null
 | `make deploy-eu` | Только EU |
 | `make deploy-ru` | Только RU |
 | `make verify` | Проверки на живых серверах |
+
+## AmneziaWG deployment
+
+Основной playbook разворачивает AmneziaWG 3.1 в трёх отдельных Docker-контейнерах: `wg-ru-clients`, `wg-ru-eu` и `wg-eu-ru`. Используется `network_mode: host`; встроенный DNS образа отключён (`USE_DNS=false`), поэтому доменная маршрутизация остаётся в host-level `dns_domain_ru`.
+
+Образ по умолчанию: `ghcr.io/ayastrebov/docker-amneziawg:3.1.20260812`. Тег `3.1.20261116` у этого репозитория в GHCR отсутствует; перед production нужно подтвердить выбранный доступный тег и при необходимости заменить его в `inventory/group_vars/all/vars.yml`.
+
+Секреты создаются вспомогательным скриптом и затем шифруются: `scripts/generate-amneziawg-vault-keys.sh`, `ansible-vault encrypt inventory/group_vars/all/vault.yml`. Клиентские записи пока задаются через `amneziawg_clients` и `vault_amneziawg_clients`; peer-конфиги генерируются Ansible.
+
+Проверки: `make syntax-check`, затем `make deploy-eu`, `make deploy-ru` и `make verify`.

@@ -1,0 +1,38 @@
+---
+- name: Build effective AmneziaWG clients from Vault
+  ansible.builtin.set_fact:
+    amneziawg_clients_effective: "{{ amneziawg_clients_effective | default([]) + [item | combine(vault_amneziawg_clients[item.name])] }}"
+  loop: "{{ amneziawg_clients }}"
+  when:
+    - vault_amneziawg_clients is defined
+    - vault_amneziawg_clients[item.name] is defined
+  no_log: true
+
+- name: Validate AmneziaWG client definitions
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-zA-Z0-9_.-]+$')
+      - item.address is match('^10\\.66\\.66\\.[0-9]+/32$')
+      - item.private_key is defined
+      - item.public_key is defined
+    fail_msg: "Each AmneziaWG client needs name, address, private_key and public_key"
+  loop: "{{ amneziawg_clients_effective | default([]) }}"
+  no_log: true
+
+- name: Create client artifact directory
+  ansible.builtin.file:
+    path: "{{ amneziawg_client_output_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Render AmneziaWG client configurations
+  ansible.builtin.template:
+    src: client.conf.j2
+    dest: "{{ amneziawg_client_output_dir }}/{{ item.name }}.conf"
+    mode: "0600"
+  loop: "{{ amneziawg_clients_effective | default([]) }}"
+  delegate_to: localhost
+  become: false
+  no_log: true

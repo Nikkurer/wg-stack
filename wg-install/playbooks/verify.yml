@@ -4,11 +4,11 @@
   gather_facts: false
   tasks:
     - name: Check WireGuard tunnel interface is active
-      ansible.builtin.command: systemctl is-active wg-quick@wg-eu-ru.service
+      ansible.builtin.command: systemctl is-active amneziawg-wg-eu-ru.service
       changed_when: false
 
     - name: Check tunnel listens on expected port
-      ansible.builtin.shell: wg show wg-eu-ru listen-port
+      ansible.builtin.shell: docker exec amneziawg-wg-eu-ru awg show wg-eu-ru listen-port
       args:
         executable: /bin/bash
       changed_when: false
@@ -16,7 +16,7 @@
       failed_when: eu_tunnel_port.stdout | trim != wg_tunnel_port | string
 
     - name: Check WireGuard tunnel handshake
-      ansible.builtin.shell: wg show wg-eu-ru latest-handshakes | awk '{print $2}'
+      ansible.builtin.shell: docker exec amneziawg-wg-eu-ru awg show wg-eu-ru latest-handshakes | awk '{print $2}'
       args:
         executable: /bin/bash
       changed_when: false
@@ -47,12 +47,12 @@
   gather_facts: false
   tasks:
     - name: Check WireGuard client interface is active
-      ansible.builtin.command: systemctl is-active wg-quick@{{ wg_client_interface | default('wg0') }}.service
+      ansible.builtin.command: systemctl is-active amneziawg-{{ wg_client_interface | default('wg0') }}.service
       changed_when: false
       when: wg_client_enabled | default(false) | bool
 
     - name: Check WireGuard client tunnel handshake
-      ansible.builtin.shell: wg show {{ wg_client_interface | default('wg0') }} latest-handshakes | awk '{print $2}'
+      ansible.builtin.shell: docker exec amneziawg-{{ wg_client_interface | default('wg0') }} awg show {{ wg_client_interface | default('wg0') }} latest-handshakes | awk '{print $2}'
       args:
         executable: /bin/bash
       changed_when: false
@@ -67,14 +67,14 @@
     eu_public_ipv4: "{{ hostvars[groups['eu'] | first]['public_ipv4'] }}"
   tasks:
     - name: Check WireGuard interfaces are active
-      ansible.builtin.command: systemctl is-active wg-quick@{{ item }}.service
+      ansible.builtin.command: systemctl is-active amneziawg-{{ item }}.service
       changed_when: false
       loop:
         - wg-ru-eu
         - wg-ru-clients
 
     - name: Check WireGuard tunnel handshake
-      ansible.builtin.shell: wg show wg-ru-eu latest-handshakes | awk '{print $2}'
+      ansible.builtin.shell: docker exec amneziawg-wg-ru-eu awg show wg-ru-eu latest-handshakes | awk '{print $2}'
       args:
         executable: /bin/bash
       changed_when: false

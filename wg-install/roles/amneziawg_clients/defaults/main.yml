@@ -1,0 +1,3 @@
+---
+amneziawg_clients: []
+amneziawg_client_output_dir: "{{ playbook_dir }}/../artifacts/amneziawg-clients"

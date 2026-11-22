@@ -1,0 +1,8 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+- name: Restart AmneziaWG interface
+  ansible.builtin.systemd:
+    name: "amneziawg-{{ amneziawg_interface }}.service"
+    state: restarted

@@ -1,0 +1,26 @@
+[Interface]
+PrivateKey = {{ item.private_key }}
+Address = {{ item.address }}
+DNS = 10.245.80.1
+MTU = {{ amneziawg_mtu }}
+Jc = {{ amneziawg_jc }}
+Jmin = {{ amneziawg_jmin }}
+Jmax = {{ amneziawg_jmax }}
+S1 = {{ amneziawg_s1 }}
+S2 = {{ amneziawg_s2 }}
+S3 = {{ amneziawg_s3 }}
+S4 = {{ amneziawg_s4 }}
+H1 = {{ amneziawg_h1 }}
+H2 = {{ amneziawg_h2 }}
+H3 = {{ amneziawg_h3 }}
+H4 = {{ amneziawg_h4 }}
+RandomTrailers = {{ amneziawg_random_trailers }}
+DisableCookies = {{ amneziawg_disable_cookies }}
+ContentPaddingAddition = {{ amneziawg_content_padding }}
+HeaderProtectionKey = {{ vault_amneziawg_clients_header_protection_key }}
+
+[Peer]
+PublicKey = {{ wg_ru_clients_public_key }}
+Endpoint = {{ public_ipv4 }}:{{ wg_client_port }}
+AllowedIPs = 0.0.0.0/0
+PersistentKeepalive = 25

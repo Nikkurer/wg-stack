@@ -71,7 +71,7 @@
 
     - name: Ensure wg-ru-clients systemd drop-in directory exists
       ansible.builtin.file:
-        path: /etc/systemd/system/wg-quick@wg-ru-clients.service.d
+        path: /etc/systemd/system/amneziawg-wg-ru-clients.service.d
         state: directory
         owner: root
         group: root
@@ -80,7 +80,7 @@
     - name: Deploy wg-ru-clients hook to restart dnsmasq
       ansible.builtin.template:
         src: wg-quick@wg-ru-clients.service.d-dnsmasq.conf.j2
-        dest: /etc/systemd/system/wg-quick@wg-ru-clients.service.d/dnsmasq.conf
+        dest: /etc/systemd/system/amneziawg-wg-ru-clients.service.d/dnsmasq.conf
         owner: root
         group: root
         mode: "0644"
