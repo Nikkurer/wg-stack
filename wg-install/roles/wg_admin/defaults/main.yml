@@ -1,6 +1,7 @@
 ---
 wg_admin_binary_src: ''
 wgctl_binary_src: ''
+wgctl_mcat_binary_src: ''
 wg_admin_install_path: /usr/local/bin/wg-admin
 wg_admin_interface: wg-ru-clients
 wg_admin_config_dir: /etc/wireguard/wg-admin

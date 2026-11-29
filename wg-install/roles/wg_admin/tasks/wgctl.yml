@@ -18,10 +18,26 @@
   changed_when: false
   failed_when: wgctl_help.rc != 0 or '--no-archive' not in wgctl_help.stdout
 
-- name: Install offline QR encoder
+- name: Install offline QR encoder and profile pager
   ansible.builtin.apt:
-    name: qrencode
+    name: [qrencode, less]
     state: present
+
+- name: Install optional trusted Linux mcat binary from the controller
+  ansible.builtin.copy:
+    src: '{{ wgctl_mcat_binary_src }}'
+    dest: /usr/local/bin/mcat
+    owner: root
+    group: root
+    mode: '0755'
+  when: wgctl_mcat_binary_src | length > 0
+
+- name: Verify the terminal image viewer before activating wgctl
+  ansible.builtin.command:
+    argv: [mcat, --help]
+  register: wgctl_mcat_help
+  changed_when: false
+  failed_when: wgctl_mcat_help.rc != 0 or '--output' not in wgctl_mcat_help.stdout or 'interactive' not in wgctl_mcat_help.stdout
 
 - name: Restrict client template access to socket users
   ansible.builtin.file:
