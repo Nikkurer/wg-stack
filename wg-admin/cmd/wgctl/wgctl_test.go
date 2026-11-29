@@ -39,7 +39,10 @@ func TestIssueAndRecover(t *testing.T) {
 			if err := os.WriteFile(template, []byte(fixture), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(root, "qrencode"), []byte("#!/bin/sh\n[ \"$#\" = 5 ] || exit 1\ncat\n"), 0700); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "qrencode"), []byte("#!/bin/sh\n[ \"$*\" = '-8 -m2 -t PNG -o -' ] || exit 1\ncat\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "mcat"), []byte("#!/bin/sh\n[ \"$*\" = '-i -P -e png' ] || exit 1\ncat\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", root+":"+os.Getenv("PATH"))
@@ -110,6 +113,18 @@ func TestIssueAndRecover(t *testing.T) {
 				if err := a.clientCommand([]string{"qr", "alice"}); err != nil || out.String() != string(raw) {
 					t.Fatal("qr payload not equal to archive")
 				}
+				png, err := secretRead(filepath.Join(a.state, "alice.png"))
+				if err != nil || !bytes.Equal(png, raw) {
+					t.Fatal("отсутствует парный QR в архиве")
+				}
+				copyPath := filepath.Join(root, "copy.conf")
+				if err := a.clientCommand([]string{"export", "alice", "--out", copyPath}); err != nil {
+					t.Fatal(err)
+				}
+				png, err = secretRead(filepath.Join(root, "copy.png"))
+				if err != nil || !bytes.Equal(png, raw) {
+					t.Fatal("отсутствует QR при экспорте")
+				}
 			} else if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Fatal("default retained a profile")
 			}
@@ -117,6 +132,38 @@ func TestIssueAndRecover(t *testing.T) {
 				t.Fatal("duplicate client accepted")
 			}
 		})
+	}
+}
+
+func TestProtectedViewers(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	t.Setenv("TMPDIR", root)
+	for name, script := range map[string]string{"less": "[ \"$1\" = --mouse ] && cat", "mcat": "[ \"$1\" = -I ] && cat \"$2\""} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("#!/bin/sh\n"+script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	a := app{out: &out, interactive: true}
+	if err := a.showText("conf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.showPNG([]byte("png")); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "confpng" {
+		t.Fatal("неверный вывод просмотрщика")
+	}
+	if matches, _ := filepath.Glob(filepath.Join(root, "wgctl-qr-*")); len(matches) > 0 {
+		t.Fatal("остался временный PNG")
+	}
+	conf := filepath.Join(root, "sample.conf")
+	if err := savePair(conf, "config", []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	if err := savePair(conf, "config", []byte("two")); err == nil {
+		t.Fatal("существующий PNG перезаписан")
 	}
 }
 

@@ -33,6 +33,7 @@ type app struct {
 	state, template string
 	out             io.Writer
 	json            bool
+	interactive     bool
 }
 
 func readLimited(reader io.Reader) ([]byte, error) {
@@ -213,25 +214,24 @@ func (a *app) clientCommand(args []string) error {
 		}
 		return a.issue(id, *archive, func(result issued) error {
 			if *out != "" {
-				if err := saveOutput(*out, result.Profile); err != nil {
+				if err := savePair(*out, result.Profile, result.QR); err != nil {
 					return err
 				}
 			}
 			if a.json {
 				return a.data(result)
 			}
+			var text strings.Builder
 			if result.Archive != "" {
-				if _, err := fmt.Fprintf(a.out, "Архив: %s\n", safe(result.Archive)); err != nil {
-					return err
-				}
+				fmt.Fprintf(&text, "Архив: %s\n", safe(result.Archive))
 			}
 			if *out == "" {
-				if _, err := fmt.Fprintln(a.out, result.Profile); err != nil {
-					return err
-				}
+				fmt.Fprintln(&text, result.Profile)
 			}
-			_, err := fmt.Fprint(a.out, result.QR)
-			return err
+			if err := a.showText(text.String()); err != nil {
+				return err
+			}
+			return a.showPNG(result.QR)
 		})
 	case "export", "qr":
 		if !validName.MatchString(id) {
@@ -252,20 +252,23 @@ func (a *app) clientCommand(args []string) error {
 			return err
 		}
 		text := string(data)
-		if action == "qr" {
-			text, err = qr(text)
+		if action == "qr" || *out != "" {
+			code, err := qr(text)
 			if err != nil {
 				return err
 			}
-		}
-		if *out != "" {
-			return saveOutput(*out, text)
+			if *out != "" {
+				return savePair(*out, text, code)
+			}
+			if a.json {
+				return a.data(map[string][]byte{"qr_png_base64": code})
+			}
+			return a.showPNG(code)
 		}
 		if a.json {
 			return a.data(map[string]string{action: text})
 		}
-		_, err = io.WriteString(a.out, text)
-		return err
+		return a.showText(text)
 	case "update", "remove":
 		payload := map[string]string{}
 		switch action {

@@ -32,7 +32,7 @@ type ticket struct {
 }
 type issued struct {
 	Profile string `json:"profile"`
-	QR      string `json:"qr"`
+	QR      []byte `json:"qr_png_base64"`
 	Archive string `json:"archive_path,omitempty"`
 	Public  string `json:"public_key"`
 }
@@ -102,14 +102,14 @@ func newPrivate() (string, error) {
 func (t ticket) render(address string) string {
 	return strings.NewReplacer(privateToken, t.Private, addressToken, address, serverToken, t.Server).Replace(t.Template)
 }
-func qr(text string) (string, error) {
-	cmd := exec.Command("qrencode", "-8", "-t", "ANSIUTF8", "-o", "-")
+func qr(text string) ([]byte, error) {
+	cmd := exec.Command("qrencode", "-8", "-m2", "-t", "PNG", "-o", "-")
 	cmd.Stdin = strings.NewReader(text)
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("qrencode: %w", err)
+		return nil, fmt.Errorf("qrencode: %w", err)
 	}
-	return string(out), nil
+	return out, nil
 }
 
 func secureDir(path string) error {
@@ -288,11 +288,8 @@ func (a *app) issue(name string, archive bool, deliver func(issued) error) error
 	}
 	result := issued{Profile: profile, QR: code, Public: public}
 	if archive {
-		if err := publish(dest, []byte(profile)); err != nil {
-			prior, readErr := secretRead(dest)
-			if !os.IsExist(err) || readErr != nil || string(prior) != profile {
-				return retry(err)
-			}
+		if err := savePair(dest, profile, code); err != nil {
+			return retry(err)
 		}
 		result.Archive = dest
 	}

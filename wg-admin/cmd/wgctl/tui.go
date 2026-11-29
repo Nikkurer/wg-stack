@@ -22,11 +22,9 @@ func (a *app) tui() error {
 		line, err := in.ReadString('\n')
 		return strings.TrimSpace(line), err
 	}
-	fmt.Fprint(a.out, "\x1b[?1049h")
-	defer fmt.Fprint(a.out, "\x1b[?1049l")
 	filter := ""
 	for {
-		fmt.Fprint(a.out, "\x1b[2J\x1b[Hwgctl · Клиенты VPN\n\n")
+		fmt.Fprint(a.out, "\nwgctl · Клиенты VPN\n\n")
 		if err := a.list(filter); err != nil {
 			fmt.Fprintln(a.out, safe(err.Error()))
 		}
@@ -76,7 +74,10 @@ func (a *app) tui() error {
 				if path != "" {
 					args = append(args, "--out", path)
 				}
-				err = a.clientCommand(args)
+				err = a.profileScreen(args)
+				if err == nil {
+					continue
+				}
 			case "3":
 				peers, getErr := a.api.peers()
 				if getErr != nil {
@@ -113,10 +114,13 @@ func (a *app) tui() error {
 				}
 				switch format {
 				case "1":
-					err = a.clientCommand([]string{"export", id})
+					err = a.profileScreen([]string{"export", id})
 				case "2":
-					err = a.clientCommand([]string{"qr", id})
+					err = a.profileScreen([]string{"qr", id})
 				default:
+					continue
+				}
+				if err == nil {
 					continue
 				}
 			}
@@ -130,6 +134,11 @@ func (a *app) tui() error {
 			return err
 		}
 	}
+}
+
+func (a app) profileScreen(args []string) error {
+	a.interactive = true
+	return a.clientCommand(args)
 }
 
 func yes(answer string) bool {
