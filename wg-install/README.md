@@ -258,11 +258,12 @@ sudo ip route del default dev wg-ru-eu 2>/dev/null
 |--------|----------|
 | `make vault-keys` | Сгенерировать ключи в vault |
 | `make syntax-check` | Проверить синтаксис playbooks |
-| `make ping` | SSH ping EU и RU |
+| `make ping` | Проверить SSH от имени пользователя подключения, затем выполнить `sudo -n -u root true` на EU и RU без запроса пароля. |
 | `make deploy` | Полный деплой |
 | `make deploy-eu` | Только EU |
 | `make deploy-ru` | Только RU |
 | `make verify` | Проверки на живых серверах |
+| `make rollout` | Последовательно: `syntax-check` → `ping` → `deploy` → `verify`. При ошибке следующие шаги не запускаются. |
 
 ## AmneziaWG deployment
 
