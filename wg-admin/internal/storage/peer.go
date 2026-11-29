@@ -107,6 +107,14 @@ func (s *PeerStorage) Delete(publicKey string) error {
 }
 
 func (s *PeerStorage) ListAll() ([]*Peer, error) {
+	return s.listAll(false)
+}
+
+func (s *PeerStorage) ListAllStrict() ([]*Peer, error) {
+	return s.listAll(true)
+}
+
+func (s *PeerStorage) listAll(strict bool) ([]*Peer, error) {
 	files, err := os.ReadDir(s.peersDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read peers directory: %w", err)
@@ -120,16 +128,25 @@ func (s *PeerStorage) ListAll() ([]*Peer, error) {
 
 		data, err := os.ReadFile(filepath.Join(s.peersDir, file.Name()))
 		if err != nil {
+			if strict {
+				return nil, fmt.Errorf("cannot read peer record: %w", err)
+			}
 			s.logger.Error("Failed to load peer file", "file", file.Name(), "error", err)
 			continue
 		}
 
 		var peer Peer
 		if err := json.Unmarshal(data, &peer); err != nil {
+			if strict {
+				return nil, fmt.Errorf("invalid peer JSON: %s", file.Name())
+			}
 			s.logger.Error("Failed to unmarshal peer", "file", file.Name(), "error", err)
 			continue
 		}
 		if peer.PublicKey == "" {
+			if strict {
+				return nil, fmt.Errorf("missing key in peer record: %s", file.Name())
+			}
 			s.logger.Error("Peer file missing public_key", "file", file.Name())
 			continue
 		}

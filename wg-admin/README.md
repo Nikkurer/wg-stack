@@ -1,6 +1,27 @@
 # wg-admin
 
-Сервис управления WireGuard для локального сервера. Предоставляет HTTP API через Unix socket для управления peer-ами, IP-адресами, конфигурациями и интерфейсами WireGuard.
+Сервис управления WireGuard и клиентским интерфейсом AmneziaWG из `wg-install`. HTTP API доступен через Unix socket. По умолчанию используется обычный WireGuard; существующие установки не переключаются автоматически.
+
+## AmneziaWG из wg-install
+
+Для `wg-ru-clients` выберите в `wg-install` одного владельца пиров: inventory Ansible **или** `wg-admin`. Во втором режиме используйте роль установщика, а не пример `wg-admin.service` для обычного WireGuard. `wg-ru-eu` этим backend не управляется.
+
+| Кто пишет | Что именно |
+|---|---|
+| Ansible | `<config-dir>/interfaces/wg-ru-clients.base.conf` — полная секция `[Interface]`, включая AWG-ключи, MTU и Address |
+| wg-admin | `<config-dir>/peers/*.json` и итоговый `/opt/amneziawg/wg-ru-clients/config/wg_confs/wg-ru-clients.conf` |
+
+Офлайн-команда перед запуском контейнера (пути должны совпадать с unit):
+
+```sh
+wg-admin -backend amneziawg-docker -interface wg-ru-clients \
+  -config-dir /etc/wireguard/wg-admin \
+  -system-config-dir /opt/amneziawg/wg-ru-clients/config/wg_confs -render-only
+```
+
+Команда не обращается к Docker, не открывает сокет, не переписывает идентичный файл и не работает одновременно с демоном. Перед сменой владельца сделайте резервную копию базы, итогового конфига и хранилища. Сопоставьте постоянные `[Peer]` с JSON-записями, включая AllowedIPs, endpoint и keepalive. Неизвестные дисковые пиры, PSK и неподдерживаемые поля нужно разобрать вручную: рендер откажется, а не отбросит их. При изменении `Address`/`MTU` после рендера нужен restart клиентского контейнера.
+
+Демон запускается с теми же флагами без `-render-only`, с сокетом и группой из роли. Операции с пирами применяются через `awg-quick strip` и `awg syncconf` внутри контейнера, без его перезапуска. Клиенту API не нужен доступ к Docker. `/config/restore` в режиме AWG восстанавливает **пиров**, сохраняя нынешнюю базу Ansible; описания отсутствующих в текущем хранилище пиров в `.conf` не сохраняются. Импорт из runtime отключён: выученный endpoint мобильного клиента не является постоянной настройкой. Выдача клиентских приватных ключей и готовых профилей в API не входит.
 
 ## Возможности
 
@@ -243,7 +264,7 @@ Legacy-файлы `{public_key}.json` автоматически мигриру�
 Резервные копии конфигураций:
 
 ```
-/etc/wireguard/wg-admin/backups/{interface}.conf-YYYYMMDD-HHMMSS
+/etc/wireguard/wg-admin/backups/{interface}.conf-YYYYMMDD-HHMMSS.nnnnnnnnn
 ```
 
 ## Безопасность

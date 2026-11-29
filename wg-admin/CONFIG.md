@@ -109,7 +109,7 @@ sudo systemctl restart wg-admin
 │   └── wg0.base.conf
 ├── metadata/       # Метаданные (зарезервировано)
 └── backups/        # Резервные копии конфигураций
-    └── wg0.conf-YYYYMMDD-HHMMSS
+    └── wg0.conf-YYYYMMDD-HHMMSS.nnnnnnnnn
 ```
 
 Директории создаются автоматически при первом запуске с правами `755`.

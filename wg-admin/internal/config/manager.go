@@ -23,6 +23,7 @@ type Manager struct {
 	wgManager       wg.WGManagerInterface
 	logger          *logger.Logger
 	ipPool          ippool.Config
+	amnezia         bool
 }
 
 // PeerPatch describes optional peer field updates. Nil pointer means "leave unchanged".
@@ -45,7 +46,9 @@ func NewManagerWithPaths(configDir, systemConfigDir, interfaceName string, peerS
 	if len(ipPool) > 0 {
 		pool = ipPool[0]
 	}
+	_, amnezia := wgManager.(*wg.AmneziaManager)
 	return &Manager{
+		amnezia:         amnezia,
 		configDir:       configDir,
 		systemConfigDir: systemConfigDir,
 		interfaceName:   interfaceName,
@@ -109,10 +112,16 @@ func (m *Manager) buildConfigContent() (fullConfig, syncconfConfig string, err e
 func (m *Manager) ApplyConfig() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 	return m.applyConfigLocked()
 }
 
 func (m *Manager) applyConfigLocked() error {
+	if m.amnezia {
+		return m.writeAWG(true)
+	}
 	if _, err := m.wgManager.CreateBackup(); err != nil {
 		m.logger.Error("Failed to create backup", "error", err)
 	}
@@ -284,6 +293,15 @@ func (m *Manager) readBaseConfig() (string, error) {
 	baseConfigPath := filepath.Join(m.configDir, "interfaces", fmt.Sprintf("%s.base.conf", m.interfaceName))
 
 	data, err := os.ReadFile(baseConfigPath)
+	if m.amnezia {
+		if err != nil {
+			return "", err
+		}
+		if err := validateAWGBase(string(data)); err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(data)), nil
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Sprintf("[Interface]\n# Base configuration for %s\n", m.interfaceName), nil
@@ -396,6 +414,9 @@ func (m *Manager) ListAllocatedIPs() (*ippool.AllocatedReport, error) {
 func (m *Manager) AddPeer(peer *storage.Peer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 
 	if len(peer.AllowedIPs) == 0 {
 		ip, err := m.allocatePeerIPLocked()
@@ -431,6 +452,9 @@ func (m *Manager) AddPeer(peer *storage.Peer) error {
 func (m *Manager) RemovePeer(publicKey string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 
 	if !m.peerStorage.Exists(publicKey) {
 		return fmt.Errorf("peer with public_key %s not found", publicKey)
@@ -459,6 +483,9 @@ func (m *Manager) RemovePeer(publicKey string) error {
 func (m *Manager) UpdatePeer(peer *storage.Peer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 
 	if !m.peerStorage.Exists(peer.PublicKey) {
 		return fmt.Errorf("peer with public_key %s not found", peer.PublicKey)
@@ -487,6 +514,9 @@ func (m *Manager) UpdatePeer(peer *storage.Peer) error {
 func (m *Manager) UpdatePeerFields(publicKey string, patch PeerPatch) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 
 	if !m.peerStorage.Exists(publicKey) {
 		return fmt.Errorf("peer with public_key %s not found", publicKey)
@@ -532,6 +562,9 @@ func (m *Manager) UpdatePeerFields(publicKey string, patch PeerPatch) error {
 func (m *Manager) RotatePeer(oldPublicKey, newPublicKey string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.checkBeforeMutation(); err != nil {
+		return err
+	}
 
 	if oldPublicKey == newPublicKey {
 		return fmt.Errorf("old_public_key and new_public_key must differ")
@@ -593,6 +626,12 @@ func (m *Manager) RotatePeer(oldPublicKey, newPublicKey string) error {
 func (m *Manager) RestoreConfig(backupName string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.amnezia {
+		if err := m.CheckAWGOwnership(); err != nil {
+			return "", err
+		}
+		return m.restoreAWGPeers(backupName)
+	}
 
 	if backupName == "" {
 		backups, err := m.wgManager.ListBackups()

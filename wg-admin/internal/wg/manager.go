@@ -239,7 +239,7 @@ func (m *Manager) CreateBackup() (string, error) {
 	}
 
 	configPath := filepath.Join(m.systemConfigDir, m.interfaceName+".conf")
-	backupPath := filepath.Join(backupDir, fmt.Sprintf("%s.conf-%s", m.interfaceName, time.Now().Format("20060102-150405")))
+	backupPath := filepath.Join(backupDir, fmt.Sprintf("%s.conf-%s", m.interfaceName, time.Now().Format("20060102-150405.000000000")))
 
 	data, err := os.ReadFile(configPath)
 	if err != nil {
@@ -308,7 +308,7 @@ func (m *Manager) pruneOldBackups(backupDir string) error {
 	return nil
 }
 
-var backupSuffixRE = regexp.MustCompile(`^\d{8}-\d{6}$`)
+var backupSuffixRE = regexp.MustCompile(`^\d{8}-\d{6}(\.\d{9})?$`)
 
 func (m *Manager) backupDir() string {
 	return filepath.Join(m.configDir, "backups")

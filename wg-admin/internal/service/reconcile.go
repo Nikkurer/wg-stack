@@ -32,6 +32,9 @@ type ImportFromWGResult struct {
 
 // ImportFromWG imports peers from WireGuard runtime into storage without applying config.
 func (s *PeerService) ImportFromWG() (*ImportFromWGResult, error) {
+	if _, awg := s.wgManager.(*wg.AmneziaManager); awg {
+		return nil, fmt.Errorf("AWG peers are managed in storage; import persistent records offline instead of learned endpoints")
+	}
 	status, err := s.wgManager.GetInterfaceStatus()
 	if err != nil {
 		return nil, err

@@ -25,14 +25,16 @@ import (
 )
 
 const (
-	defaultSocketPath       = "/var/run/wg-admin.sock"
-	defaultConfigDir        = "/etc/wireguard/wg-admin"
-	defaultSystemConfigDir  = "/etc/wireguard"
-	defaultInterface        = "wg0"
-	defaultBackupRetain     = 20
+	defaultSocketPath      = "/var/run/wg-admin.sock"
+	defaultConfigDir       = "/etc/wireguard/wg-admin"
+	defaultSystemConfigDir = "/etc/wireguard"
+	defaultInterface       = "wg0"
+	defaultBackupRetain    = 20
 )
 
 func main() {
+	backend := flag.String("backend", "wireguard", "wireguard or amneziawg-docker")
+	renderOnly := flag.Bool("render-only", false, "Render the AWG boot config offline, then exit")
 	socketPath := flag.String("socket", defaultSocketPath, "Unix socket path")
 	socketGroup := flag.String("socket-group", "", "Group name for Unix socket access (optional)")
 	configDir := flag.String("config-dir", defaultConfigDir, "Configuration directory")
@@ -48,6 +50,18 @@ func main() {
 
 	// Initialize logger
 	logger := logger.NewLogger()
+	if *backend != "wireguard" && *backend != wg.AWGBackend {
+		logger.Fatal("Unknown backend")
+	}
+	if *renderOnly && *backend != wg.AWGBackend {
+		logger.Fatal("-render-only requires amneziawg-docker")
+	}
+	if *backend == wg.AWGBackend && *interfaceName != "wg-ru-clients" {
+		logger.Fatal("AWG backend manages only wg-ru-clients")
+	}
+	if *backend == wg.AWGBackend && *reconcileSource != "storage" {
+		logger.Fatal("AWG requires -reconcile-source storage")
+	}
 
 	// Ensure required directories exist and are writable
 	dirs := []string{
@@ -63,15 +77,31 @@ func main() {
 		}
 	}
 
-	if err := fsutil.CheckParentDirWritable(*socketPath); err != nil {
-		logger.Fatal("Failed to prepare Unix socket path", "socket", *socketPath, "error", err)
+	if *backend == wg.AWGBackend {
+		lock, err := os.OpenFile(filepath.Join(*configDir, ".wg-admin.lock"), os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			logger.Fatal("Cannot open AWG owner lock", "error", err)
+		}
+		defer lock.Close()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			logger.Fatal("AWG state is locked: stop the other writer before rendering", "error", err)
+		}
+	}
+	if !*renderOnly {
+		if err := fsutil.CheckParentDirWritable(*socketPath); err != nil {
+			logger.Fatal("Failed to prepare Unix socket path", "socket", *socketPath, "error", err)
+		}
 	}
 
 	// Initialize storage
 	peerStorage := storage.NewPeerStorage(filepath.Join(*configDir, "peers"), logger)
 
 	// Initialize WireGuard manager
-	wgManager := wg.NewManagerWithOptions(*interfaceName, *configDir, *systemConfigDir, *backupRetain, logger)
+	native := wg.NewManagerWithOptions(*interfaceName, *configDir, *systemConfigDir, *backupRetain, logger)
+	var wgManager wg.WGManagerInterface = native
+	if *backend == wg.AWGBackend {
+		wgManager = &wg.AmneziaManager{Manager: native}
+	}
 
 	var ipExcludeList []string
 	if *ipExclude != "" {
@@ -84,7 +114,17 @@ func main() {
 	}
 	poolCfg := ippool.Config{PoolCIDR: *ipPool, Exclude: ipExcludeList}
 	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger, poolCfg)
-	if err := configManager.EnsureBaseConfig(); err != nil {
+	if *renderOnly {
+		if err := configManager.RenderAWG(); err != nil {
+			logger.Fatal("Offline render failed", "error", err)
+		}
+		return
+	}
+	if *backend == wg.AWGBackend {
+		if err := configManager.CheckAWGOwnership(); err != nil {
+			logger.Fatal("AWG ownership check failed", "error", err)
+		}
+	} else if err := configManager.EnsureBaseConfig(); err != nil {
 		logger.Fatal("Failed to initialize base config", "error", err)
 	}
 
@@ -190,4 +230,3 @@ func main() {
 
 	logger.Info("Server stopped")
 }
-
