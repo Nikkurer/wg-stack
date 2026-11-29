@@ -2,6 +2,8 @@
 
 amneziawg_peer_owner: wg-admin
 wg_admin_binary_src: /absolute/controller/path/wg-admin-linux-amd64
+# Optional: install local CLI/TUI, qrencode and group-readable client template
+# wgctl_binary_src: /absolute/controller/path/wgctl-linux-amd64
 wg_admin_config_dir: /etc/wireguard/wg-admin
 
 wg_admin_interface: wg-ru-clients

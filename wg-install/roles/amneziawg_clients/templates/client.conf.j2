@@ -1,6 +1,6 @@
 [Interface]
-PrivateKey = {{ item.private_key }}
-Address = {{ item.address }}
+PrivateKey = {{ '__WGCTL_PRIVATE_KEY__' if wgctl_placeholders | default(false) else item.private_key }}
+Address = {{ '__WGCTL_ADDRESS__' if wgctl_placeholders | default(false) else item.address }}
 DNS = 10.245.80.1
 MTU = {{ amneziawg_mtu }}
 Jc = {{ amneziawg_jc }}
@@ -20,7 +20,7 @@ ContentPaddingAddition = {{ amneziawg_content_padding }}
 HeaderProtectionKey = {{ vault_amneziawg_clients_header_protection_key }}
 
 [Peer]
-PublicKey = {{ vault_amneziawg_ru_clients_public_key }}
+PublicKey = {{ '__WGCTL_SERVER_PUBLIC_KEY__' if wgctl_placeholders | default(false) else vault_amneziawg_ru_clients_public_key }}
 Endpoint = {{ public_ipv4 }}:{{ wg_client_port }}
 AllowedIPs = 0.0.0.0/0
 PersistentKeepalive = 25

@@ -39,6 +39,10 @@
     name: "{{ wg_admin_socket_group }}"
     system: true
 
+- name: Install the optional local client and private issuance template
+  ansible.builtin.import_tasks: wgctl.yml
+  when: wgctl_binary_src | length > 0
+
 - name: Require existing accounts before granting socket access
   ansible.builtin.getent:
     database: passwd
