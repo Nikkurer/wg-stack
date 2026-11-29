@@ -4,6 +4,30 @@
 
 ## AmneziaWG из wg-install
 
+### Локальная консоль wgctl (CLI и TUI)
+
+`wgctl` запускается на RU-узле от имени оператора с доступом к сокету `wg-admin`. Для установки через `wg-install` укажите `amneziawg_peer_owner: wg-admin`, `wg_admin_binary_src` и `wgctl_binary_src` (абсолютные пути к Linux-бинарникам на контроллере). Установщик ставит `qrencode` и рендерит `/etc/wgctl/client.conf.tpl` для группы сокета. `wgctl` не требует Docker, sudo или доступа к серверному приватному ключу.
+
+```sh
+wgctl tui
+wgctl client add alice                         # вывести профиль и QR, не архивировать
+wgctl client add bob --out bob.conf --archive  # файл 0600, QR и абсолютный путь архивной копии
+wgctl client export bob --out bob-copy.conf
+wgctl client qr bob
+wgctl --json client list
+wgctl status; wgctl ip; wgctl drift
+wgctl client update alice --description laptop
+wgctl client remove laptop --yes
+```
+
+`--no-archive` действует по умолчанию и не задаёт вопросов. `--out` сохраняет только указанный файл; без него текст `.conf` и QR выводятся в терминал. Не перенаправляйте смешанный вывод `add` в файл `.conf`: используйте `--out`. И конфигурация, и QR содержат приватный ключ. Не запускайте выдачу в сессиях с записью экрана/вывода. В `--json` ответ выдачи также секретен.
+
+Архив личный для пользователя: `$XDG_STATE_HOME/wgctl` или `~/.local/state/wgctl` (`0700`, профили `0600`). Путь можно задать глобальным `--archive-dir`. Архив — снимок на момент выдачи: изменение описания или отзыв пира не переименовывают и не удаляют ранее сохранённые копии. Имя в `export`/`qr` — имя **при выдаче**. Если описание неоднозначно, для изменения/отзыва используйте публичный ключ.
+
+Если связь с API или вывод оборвались после начала выдачи, повторите `client add` от того же пользователя с тем же именем, каталогом и режимом архива. Закрытая временная запись `.pending` позволяет завершить выдачу с исходным ключом; после успешной выдачи она удаляется, в том числе без архива. Не удаляйте такую запись, пока не сверили уже зарегистрированный пир. Не пытайтесь повторно зарегистрировать клиента из-под другого пользователя. После успешной **одноразовой** выдачи получить эту копию снова можно только из файла, который вы сами сохранили.
+
+Команды для сборки `wgctl` и передачи бинарника в `wg-install` приведены в разделе [Сборка wgctl](#сборка-wgctl).
+
 Для `wg-ru-clients` выберите в `wg-install` одного владельца пиров: inventory Ansible **или** `wg-admin`. Во втором режиме используйте роль установщика, а не пример `wg-admin.service` для обычного WireGuard. `wg-ru-eu` этим backend не управляется.
 
 | Кто пишет | Что именно |
@@ -47,7 +71,17 @@ wg-admin -backend amneziawg-docker -interface wg-ru-clients \
 
 ## Установка
 
-### Сборка
+### Сборка через Makefile
+
+Запустите `make` из корня репозитория. Бинарники появятся в `dist/` и будут называться так же, как соответствующие индивидуальные цели. Локальная сборка и сборка для Linux не перезаписывают друг друга.
+
+| Что собрать | Для текущей машины | Для Linux amd64 |
+|---|---|---|
+| `wg-admin` | `make wg-admin` | `make wg-admin-linux-amd64` |
+| `wgctl` (CLI и TUI) | `make wgctl` | `make wgctl-linux-amd64` |
+| Обе утилиты | `make` или `make all` | `make linux-amd64` |
+
+### Сборка wg-admin
 
 ```bash
 go build -o wg-admin
@@ -58,6 +92,29 @@ go build -o wg-admin
 ```bash
 GOOS=linux GOARCH=amd64 go build -o wg-admin
 ```
+
+### Сборка wgctl
+
+Выполняйте команды из корня репозитория `wg-admin` (рядом с `go.mod`), а не из `wg-install`. Для CLI и TUI нужен один бинарник. Для сборки достаточно Go 1.21 или новее; `qrencode` нужен только при выдаче QR-кодов на сервере.
+
+**Для текущей машины** — собрать и проверить запуск без подключения к VPN-серверу:
+
+```bash
+mkdir -p dist
+go build -o dist/wgctl ./cmd/wgctl
+./dist/wgctl help
+```
+
+**Для деплоя на `gwru` с контроллера** (в том числе с macOS) выберите архитектуру **сервера**: если `uname -m` на `gwru` выводит `x86_64`, используйте `amd64`; если `aarch64` или `arm64` — `arm64`.
+
+```bash
+arch=amd64  # для ARM64 замените на arm64
+mkdir -p dist
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "dist/wgctl-linux-$arch" ./cmd/wgctl
+printf 'wgctl_binary_src: "%s/dist/wgctl-linux-%s"\n' "$(pwd -P)" "$arch"
+```
+
+Последняя команда выводит готовую строку для `inventory/group_vars/ru.yml` проекта `wg-install`. Это путь к файлу **на контроллере**. При `amneziawg_peer_owner: wg-admin` установщик скопирует его на `gwru` как `/usr/local/bin/wgctl`. После деплоя проверьте на сервере: `wgctl status` или `wgctl tui`.
 
 ### Установка systemd сервиса
 

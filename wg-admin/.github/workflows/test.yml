@@ -51,10 +51,17 @@ jobs:
       run: |
         go build -ldflags="-s -w" -o wg-admin-linux-${{ matrix.goarch }} .
         file wg-admin-linux-${{ matrix.goarch }}
+        go build -ldflags="-s -w" -o wgctl-linux-${{ matrix.goarch }} ./cmd/wgctl
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
         name: wg-admin-linux-${{ matrix.goarch }}
         path: wg-admin-linux-${{ matrix.goarch }}
+        if-no-files-found: error
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: wgctl-linux-${{ matrix.goarch }}
+        path: wgctl-linux-${{ matrix.goarch }}
         if-no-files-found: error
