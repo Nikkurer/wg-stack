@@ -1,0 +1,6 @@
+#!/usr/bin/with-contenv bash
+set -euo pipefail
+
+AWG_CONFS=(/config/wg_confs/{{ amneziawg_interface }}.conf)
+awg-quick up "${AWG_CONFS[0]}"
+declare -p AWG_CONFS > /run/activeconfs

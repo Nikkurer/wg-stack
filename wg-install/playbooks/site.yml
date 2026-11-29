@@ -17,7 +17,8 @@
     - role: amneziawg_common
       tags: [amneziawg, common]
     - role: amneziawg_clients
-      tags: [amneziawg, amneziawg_clients]
+      when: (amneziawg_peer_owner | default('ansible')) == 'ansible'
+      tags: [amneziawg, amneziawg_clients, amneziawg_ru]
     - role: amneziawg_ru
       tags: [amneziawg, amneziawg_ru]
     - role: nftables

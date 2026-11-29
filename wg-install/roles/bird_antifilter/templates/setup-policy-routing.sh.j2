@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TABLE="{{ wg_vpn_table_id }}"
 NAME="{{ wg_vpn_table_name }}"
 
-if ! ip rule show | grep -q "iif wg-ru-clients lookup ${NAME}"; then
-  ip rule add iif wg-ru-clients lookup "${NAME}" priority 100
-fi
-
-if ! ip -6 rule show | grep -q "iif wg-ru-clients lookup ${NAME}"; then
-  ip -6 rule add iif wg-ru-clients lookup "${NAME}" priority 100
-fi
+for family in -4 -6; do
+  rule=(priority 100 iif wg-ru-clients lookup "${NAME}")
+  existing=$(ip "$family" rule show "${rule[@]}")
+  if [[ -z "$existing" ]]; then
+    ip "$family" rule add "${rule[@]}"
+  fi
+done

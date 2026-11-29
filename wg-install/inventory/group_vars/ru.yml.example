@@ -17,7 +17,7 @@ wg_eu_public_ipv4: "y.y.y.y"
 domain_ru_enabled: true
 
 # WireGuard client management (see docs/examples/wg-admin.yml.example)
-wg_admin_enabled: true
+amneziawg_peer_owner: ansible
 wg_admin_group_members:
   - deploy
 domain_ru_tlds:

@@ -23,7 +23,6 @@ cp inventory/hosts.yml.example inventory/hosts.yml
 cp inventory/group_vars/all/vars.yml.example inventory/group_vars/all/vars.yml
 cp inventory/group_vars/eu.yml.example inventory/group_vars/eu.yml
 cp inventory/group_vars/ru.yml.example inventory/group_vars/ru.yml
-cp inventory/group_vars/tg_proxy.yml.example inventory/group_vars/tg_proxy.yml
 ```
 
 Заполните `ansible_domain` и реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу в `inventory/group_vars/all/vars.yml`. SSH-подключение идёт на `<имя_хоста>.<ansible_domain>` (например `wgrutest.example.com`).
@@ -74,47 +73,43 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --ask-vault-pass
 make verify
 ```
 
-## Client peers (wg-admin)
+## Кто управляет клиентами AmneziaWG
 
-Плейбук деплоит на RU только секцию `[Interface]` в `wg-ru-clients.conf`. **Peer'ы управляются через [wg-admin](https://github.com/Nikkurer/wg-admin)** — роль `wg_admin` ставит бинарник, systemd unit и storage в `/etc/wireguard/wg-admin/`.
+По умолчанию `amneziawg_peer_owner: ansible`: список `amneziawg_clients` и ключи
+`vault_amneziawg_clients` определяют peer'ы RU. Старый `wg_admin_enabled: true`
+не переключает владельца. Для API выберите **явно** `amneziawg_peer_owner: wg-admin`
+в RU group vars; пример: `docs/examples/wg-admin.yml.example`.
 
-Включение в `inventory/group_vars/ru.yml`:
+Укажите `wg_admin_binary_src` — абсолютный путь на контроллере к доверенному
+Linux ELF для архитектуры RU (например, собранному из совместимого checkout
+командой `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/wg-admin-linux-amd64 .`).
+Нужны `-backend amneziawg-docker` и `-render-only`; старый бинарник, macOS-бинарник
+и URL релиза не подходят. Роль проверяет запуск и CLI кандидата на целевой ОС.
 
-```yaml
-wg_admin_enabled: true
-wg_admin_group_members:
-  - deploy
-```
+**Первое переключение.** Остановите внешние изменения пиров; не запускайте две
+раскатки одновременно. Сделайте закрытую резервную копию финального конфига,
+живых пиров и state. Перенесите существующие peer'ы inventory/диска/runtime в
+совместимое storage wg-admin поддерживаемым для вашего билда способом, сверив
+ключи, AllowedIPs и настройки. Только затем уберите записи `amneziawg_clients`
+из активного inventory (не удаляйте ключи или рабочий конфиг). При отсутствии
+пиров достаточно пустого storage. Автоимпорта и автоматического сброса нет.
 
-Полный пример переменных: [`docs/examples/wg-admin.yml.example`](docs/examples/wg-admin.yml.example)
+При обычном RU-деплое Ansible владеет только `<state>/interfaces/wg-ru-clients.base.conf`
+(полная секция `[Interface]`, включая параметры AmneziaWG). Финальный
+`/opt/amneziawg/wg-ru-clients/config/wg_confs/wg-ru-clients.conf` создаёт и меняет
+только wg-admin. При изменениях, требующих рестарта интерфейса, роль останавливает
+API, проверяет runtime против диска, устанавливает base и вызывает wg-admin
+с `-render-only`. При конфликте дисковых пиров со storage контейнер не перезапускается;
+API остаётся остановленным. Исправьте несовпадение и повторите полный RU-деплой.
+После успешного рендера роль запускает контейнер, ждёт AWG-интерфейс, затем запускает
+API. Без изменений финальный файл не рендерится и сервисы не рестартуют.
+`wg-ru-eu` этим режимом не управляется. Пиры добавляйте через Unix API wg-admin.
 
-### Добавить клиента
-
-На RU-сервере (пользователь из `wg_admin_group_members`):
-
-```bash
-# сгенерировать ключи на клиенте
-wg genkey | tee privatekey | wg pubkey > publickey
-
-# добавить peer (выделит IP из пула)
-docs/examples/wg-admin-peer-add.sh "$(cat publickey)" alice
-
-# или вручную через curl
-curl --unix-socket /run/wg-admin/wg-admin.sock \
-  -X POST http://localhost/peer/add \
-  -H 'Content-Type: application/json' \
-  -d '{"public_key":"<CLIENT_PUBKEY>","description":"alice"}'
-```
-
-Клиентский конфиг собирается вручную: `[Interface]` с приватным ключом клиента, `[Peer]` с публичным ключом RU, `Endpoint = <RU_IP>:443`, `AllowedIPs = 0.0.0.0/0, ::/0`, `DNS = 10.245.80.1`.
-
-**Обычный деплoy** сохраняет peer'ы в wg-admin storage; при старте wg-admin делает reconcile в live WireGuard.
-
-Чтобы **сбросить всех клиентов** (очистить storage и peer'ы):
-
-```bash
-ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients
-```
+**Возврат к Ansible** — отдельная ручная миграция, а не смена одного флага.
+Остановите и отключите API, сохраните state и финальный файл, перенесите **все**
+актуальные пиры в inventory/vault и сравните будущую конфигурацию. Уберите unit,
+архивируйте state, выполните `systemctl daemon-reload` и только после проверки снимите `.wg-admin-owner` в каталоге
+контейнера. Иначе роль откажется перезаписывать финальный файл.
 
 ## Доменная маршрутизация (RU)
 
@@ -196,10 +191,8 @@ ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
 ansible-playbook playbooks/site.yml --tags nftables    # только firewall
 ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
 ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
-ansible-playbook playbooks/site.yml --tags wg_admin       # только wg-admin
 ansible-playbook playbooks/site.yml --tags telego        # только telego MTProxy
 ansible-playbook playbooks/site.yml --tags wireguard_client  # WG-клиент на Linux-хосте
-ansible-playbook playbooks/site.yml --limit ru --tags wireguard_reset_clients  # сброс client peer'ов (RU)
 ansible-playbook playbooks/site.yml --limit eu         # только EU
 ansible-playbook playbooks/site.yml --limit ru         # только RU
 ```

@@ -3,6 +3,8 @@
   ansible.builtin.include_role:
     name: amneziawg_common
     tasks_from: container
+    apply:
+      tags: [amneziawg, amneziawg_ru]
   vars:
     amneziawg_interface: wg-ru-clients
     amneziawg_config_dir: "{{ amneziawg_ru_clients_config_dir }}"

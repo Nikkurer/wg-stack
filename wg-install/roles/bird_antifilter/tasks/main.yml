@@ -22,6 +22,15 @@
     group: root
     mode: "0755"
 
+- name: Deploy RU zone generator
+  ansible.builtin.template:
+    src: update-ru-zone.sh.j2
+    dest: /usr/local/bin/wg-update-ru-zone.sh
+    owner: root
+    group: root
+    mode: "0755"
+  register: ru_zone_generator
+
 - name: Deploy routing helper scripts
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -30,10 +39,17 @@
     group: root
     mode: "0755"
   loop:
-    - { src: update-ru-zone.sh.j2, dest: /usr/local/bin/wg-update-ru-zone.sh }
     - { src: update-allyouneed.sh.j2, dest: /usr/local/bin/wg-update-allyouneed.sh }
     - { src: bgp-fallback.sh.j2, dest: /usr/local/bin/wg-bgp-fallback.sh }
     - { src: setup-policy-routing.sh.j2, dest: /usr/local/bin/wg-setup-policy-routing.sh }
+
+- name: Ensure routing table directory exists
+  ansible.builtin.file:
+    path: /etc/iproute2/rt_tables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 - name: Install custom routing table name
   ansible.builtin.template:
@@ -88,9 +104,9 @@
     path: "{{ wg_state_dir }}/ru.bird4"
   register: ru_bird4_stat
 
-- name: Generate initial RU zone routes
+- name: Generate RU zone routes
   ansible.builtin.command: /usr/local/bin/wg-update-ru-zone.sh
-  when: not ru_bird4_stat.stat.exists
+  when: not ru_bird4_stat.stat.exists or ru_zone_generator.changed
   changed_when: true
 
 - name: Check if allyouneed fallback routes exist

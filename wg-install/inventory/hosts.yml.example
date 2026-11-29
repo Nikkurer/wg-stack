@@ -1,8 +1,5 @@
 all:
   children:
-    tg_proxy:
-      hosts:
-        tgru:
     vpn:
       children:
         eu:

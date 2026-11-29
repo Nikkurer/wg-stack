@@ -1,9 +1,0 @@
----
-- name: Reload systemd
-  ansible.builtin.systemd:
-    daemon_reload: true
-
-- name: Restart wg-admin
-  ansible.builtin.systemd:
-    name: "{{ wg_admin_systemd_unit }}"
-    state: restarted

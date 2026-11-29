@@ -1,7 +1,4 @@
-[Interface]
-{% include 'awg.conf.header.j2' %}
-Address = {{ amneziawg_config.ipv4 }}, {{ amneziawg_config.ipv6 }}
-ListenPort = {{ wg_client_port }}
+{% include 'wg-ru-clients.base.conf.j2' %}
 {% for client in amneziawg_clients_effective | default([]) %}
 
 [Peer]

@@ -18,6 +18,10 @@
     group: root
     mode: "0700"
 
+- name: Check ownership before touching the RU client configuration
+  ansible.builtin.import_tasks: client-owner.yml
+  when: amneziawg_interface == 'wg-ru-clients'
+
 - name: Deploy interface environment
   ansible.builtin.template:
     src: environment.j2
@@ -25,7 +29,7 @@
     owner: root
     group: root
     mode: "0600"
-  notify: Restart AmneziaWG interface
+  register: amneziawg_env_result
 
 - name: Deploy AmneziaWG configuration
   ansible.builtin.template:
@@ -34,7 +38,18 @@
     owner: root
     group: root
     mode: "0600"
-  notify: Restart AmneziaWG interface
+  register: amneziawg_config_result
+  when: amneziawg_interface != 'wg-ru-clients' or (amneziawg_peer_owner | default('ansible')) == 'ansible'
+  diff: false
+
+- name: Deploy host-network-safe tunnel startup
+  ansible.builtin.template:
+    src: start-interface.j2
+    dest: "{{ amneziawg_config_dir }}/start-interface"
+    owner: root
+    group: root
+    mode: "0755"
+  register: amneziawg_start_result
 
 - name: Deploy interface systemd unit
   ansible.builtin.template:
@@ -43,11 +58,26 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload systemd
+  register: amneziawg_unit_result
+
+- name: Prepare daemon-owned configuration before starting the container
+  ansible.builtin.include_role:
+    name: wg_admin
+    apply:
+      tags: [amneziawg, amneziawg_ru]
+  when: amneziawg_interface == 'wg-ru-clients' and (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
 
 - name: Enable and start AmneziaWG interface container
   ansible.builtin.systemd:
     name: "amneziawg-{{ amneziawg_interface }}.service"
     enabled: true
-    state: started
+    state: "{{ 'restarted' if (amneziawg_env_result.changed or amneziawg_config_result.changed or amneziawg_start_result.changed or amneziawg_unit_result.changed or (amneziawg_interface == 'wg-ru-clients' and wg_admin_render_needed | default(false))) else 'started' }}"
     daemon_reload: true
+
+- name: Finish the managed RU client transition
+  ansible.builtin.include_role:
+    name: wg_admin
+    tasks_from: activate
+    apply:
+      tags: [amneziawg, amneziawg_ru]
+  when: amneziawg_interface == 'wg-ru-clients' and (amneziawg_peer_owner | default('ansible')) == 'wg-admin'

@@ -181,14 +181,14 @@
     - name: Check wg-admin is active
       ansible.builtin.command: systemctl is-active {{ wg_admin_systemd_unit | default('wg-admin') }}
       changed_when: false
-      when: wg_admin_enabled | default(false) | bool
+      when: (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
 
     - name: Check wg-admin socket exists
       ansible.builtin.stat:
         path: "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
       register: wg_admin_socket_stat
-      failed_when: not wg_admin_socket_stat.stat.exists
-      when: wg_admin_enabled | default(false) | bool
+      failed_when: not (wg_admin_socket_stat.stat.issock | default(false))
+      when: (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
 
     - name: Check telego container is running
       ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ telego_container_name | default('telego') }}

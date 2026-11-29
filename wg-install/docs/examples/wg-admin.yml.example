@@ -1,9 +1,8 @@
 # Example wg-admin settings for inventory/group_vars/ru.yml
 
-wg_admin_enabled: true
-
-wg_admin_github_repo: "https://github.com/Nikkurer/wg-admin"
-wg_admin_version: "0.1.0"
+amneziawg_peer_owner: wg-admin
+wg_admin_binary_src: /absolute/controller/path/wg-admin-linux-amd64
+wg_admin_config_dir: /etc/wireguard/wg-admin
 
 wg_admin_interface: wg-ru-clients
 wg_admin_ip_pool: "10.245.80.0/24"
@@ -11,10 +10,7 @@ wg_admin_ip_pool: "10.245.80.0/24"
 
 wg_admin_socket_group: wg-admin
 wg_admin_group_members:
-  - deploy
+  - tomatos
 
 # Mutating API UIDs; empty = derive from wg_admin_group_members
 # wg_admin_allowed_uids: "1001"
-
-wg_admin_reconcile_on_start: true
-wg_admin_reconcile_source: storage
