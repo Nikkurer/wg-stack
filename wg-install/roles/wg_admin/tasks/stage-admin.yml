@@ -1,0 +1,17 @@
+---
+- name: Stage trusted controller artifact
+  ansible.builtin.copy:
+    src: "{{ wg_admin_binary_src }}"
+    dest: "{{ wg_admin_install_path }}.candidate"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Check target architecture and required CLI before changing ownership
+  ansible.builtin.command:
+    argv: ['{{ wg_admin_install_path }}.candidate', '-help']
+  register: wg_admin_help
+  changed_when: false
+  failed_when: >-
+    wg_admin_help.rc != 0 or '-render-only' not in (wg_admin_help.stderr + wg_admin_help.stdout)
+    or '-backend' not in (wg_admin_help.stderr + wg_admin_help.stdout)

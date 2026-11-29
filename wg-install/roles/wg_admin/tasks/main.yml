@@ -10,29 +10,10 @@
     fail_msg: Supply a compatible local Linux binary and explicitly migrate inventory clients before switching owners.
 
 - name: Stage trusted controller artifact
-  ansible.builtin.copy:
-    src: "{{ wg_admin_binary_src }}"
-    dest: "{{ wg_admin_install_path }}.candidate"
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Check target architecture and required CLI before changing ownership
-  ansible.builtin.command:
-    argv: ['{{ wg_admin_install_path }}.candidate', '-help']
-  register: wg_admin_help
-  changed_when: false
-  failed_when: >-
-    wg_admin_help.rc != 0 or '-render-only' not in (wg_admin_help.stderr + wg_admin_help.stdout)
-    or '-backend' not in (wg_admin_help.stderr + wg_admin_help.stdout)
+  ansible.builtin.import_tasks: stage-admin.yml
 
 - name: Install validated binary atomically
-  ansible.builtin.copy:
-    remote_src: true
-    src: "{{ wg_admin_install_path }}.candidate"
-    dest: "{{ wg_admin_install_path }}"
-    mode: '0755'
-  register: wg_admin_binary
+  ansible.builtin.import_tasks: activate-admin.yml
 
 - name: Create API group
   ansible.builtin.group:

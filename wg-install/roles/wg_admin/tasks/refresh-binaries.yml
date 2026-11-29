@@ -1,0 +1,35 @@
+---
+- name: Require a configured RU API and both controller artifacts
+  ansible.builtin.assert:
+    that:
+      - server_role == 'ru' and (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+      - wg_admin_binary_src is match('^/') and wgctl_binary_src is match('^/')
+
+- name: Refuse binary-only updates during an unfinished deployment
+  ansible.builtin.stat:
+    path: '{{ wg_admin_config_dir }}/.render-pending'
+  register: wg_tools_pending
+  failed_when: wg_tools_pending.stat.exists
+
+- name: Require an already running API
+  ansible.builtin.command:
+    argv: [systemctl, is-active, '{{ wg_admin_systemd_unit }}']
+  changed_when: false
+
+- name: Stage and validate daemon candidate
+  ansible.builtin.import_tasks: stage-admin.yml
+
+- name: Stage and validate CLI candidate
+  ansible.builtin.import_tasks: stage-wgctl.yml
+
+- name: Install validated daemon
+  ansible.builtin.import_tasks: activate-admin.yml
+
+- name: Restart only the API when its executable changed
+  ansible.builtin.systemd:
+    name: '{{ wg_admin_systemd_unit }}'
+    state: restarted
+  when: wg_admin_binary.changed
+
+- name: Install validated CLI
+  ansible.builtin.import_tasks: activate-wgctl.yml

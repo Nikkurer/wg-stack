@@ -13,6 +13,12 @@
 - name: Configure RU entry node
   hosts: ru
   gather_facts: true
+  tasks:
+    - name: Update the installed wg-admin and wgctl binaries only
+      ansible.builtin.import_role:
+        name: wg_admin
+        tasks_from: refresh-binaries
+      tags: [never, wg_tools]
   roles:
     - role: amneziawg_common
       tags: [amneziawg, common]

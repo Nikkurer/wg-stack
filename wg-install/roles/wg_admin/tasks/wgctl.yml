@@ -4,19 +4,7 @@
     that: wgctl_binary_src is match('^/')
 
 - name: Stage wgctl for architecture and CLI check
-  ansible.builtin.copy:
-    src: '{{ wgctl_binary_src }}'
-    dest: /usr/local/bin/wgctl.candidate
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Verify wgctl candidate on the target architecture
-  ansible.builtin.command:
-    argv: [/usr/local/bin/wgctl.candidate, help]
-  register: wgctl_help
-  changed_when: false
-  failed_when: wgctl_help.rc != 0 or '--no-archive' not in wgctl_help.stdout
+  ansible.builtin.import_tasks: stage-wgctl.yml
 
 - name: Install offline QR encoder and profile pager
   ansible.builtin.apt:
@@ -60,10 +48,4 @@
   diff: false
 
 - name: Activate wgctl
-  ansible.builtin.copy:
-    remote_src: true
-    src: /usr/local/bin/wgctl.candidate
-    dest: /usr/local/bin/wgctl
-    owner: root
-    group: root
-    mode: '0755'
+  ansible.builtin.import_tasks: activate-wgctl.yml

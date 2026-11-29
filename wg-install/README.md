@@ -186,6 +186,19 @@ ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_pr
 
 ## Теги Ansible
 
+Если на уже настроенном RU изменились только бинарники `wg-admin` и `wgctl`,
+обновите их вместе, без полной раскатки:
+
+```bash
+PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_tools
+```
+
+Тег требует режима `wg-admin`, работающего API и обоих локальных артефактов
+(`wg_admin_binary_src`, `wgctl_binary_src`). Оба кандидата проверяются до замены.
+При изменении демона перезапускается только API; обновление одного CLI не требует
+рестарта. VPN, пиры, шаблон клиента и пакеты эта команда не изменяет. Для первой
+установки или изменения зависимостей используйте `make deploy-ru`.
+
 ```bash
 ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
 ansible-playbook playbooks/site.yml --tags nftables    # только firewall
