@@ -67,13 +67,6 @@ func (a *app) tui() error {
 				if yes(answer) {
 					args = append(args, "--archive")
 				}
-				path, readErr := ask("Сохранить выданный .conf в файл (Enter — показать на экране): ")
-				if readErr != nil {
-					return readErr
-				}
-				if path != "" {
-					args = append(args, "--out", path)
-				}
 				err = a.profileScreen(args)
 				if err == nil {
 					continue
