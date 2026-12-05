@@ -1,0 +1,13 @@
+[Unit]
+Description=Disable UDP segmentation offload on {{ public_interface }}
+Wants=network-online.target
+After=network-online.target
+Before=amneziawg-wg-ru-clients.service amneziawg-wg-ru-eu.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ethtool -K {{ public_interface }} tx-udp-segmentation off
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,8 @@
 ---
+- name: Configure UDP segmentation on the RU uplink
+  ansible.builtin.import_tasks: udp-segmentation.yml
+  tags: [udp_segmentation]
+
 - name: Configure RU client interface
   ansible.builtin.include_role:
     name: amneziawg_common
