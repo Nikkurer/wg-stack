@@ -5,7 +5,7 @@ from io import BytesIO
 import math
 
 import httpx
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 PERIOD_LABELS = {"24h": "24 часа", "7d": "7 дней", "30d": "30 дней", "all": "Всё время"}
 
@@ -40,13 +40,23 @@ async def fetch_traffic(socket_path, public_key, period, *, bucket=None):
 
 
 def traffic_chart(series, format_bytes):
-    image = Image.new("RGB", (900, 340), "#ffffff")
+    image = Image.new("RGB", (1600, 760), "#ffffff")
     draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=36)
     colors = {"rx": "#2356b6", "tx": "#128059"}
-    draw.text((100, 18), "RX  Client to server", fill=colors["rx"])
-    draw.text((260, 18), "TX  Server to client", fill=colors["tx"])
-    draw.text((430, 18), "Gray background: incomplete interval", fill="#505963")
-    left, top, right, bottom = 100, 48, 875, 280
+    axis_color = "#26313f"
+    incomplete_color = "#e6e9ed"
+    left, top, right, bottom = 245, 120, 1552, 626
+    legend = (
+        ("RX Client to server", colors["rx"]),
+        ("TX Server to client", colors["tx"]),
+        ("Incomplete interval", incomplete_color),
+    )
+    x = left
+    for label, color in legend:
+        draw.rectangle((x, 43, x + 23, 66), fill=color)
+        draw.text((x + 36, 55), label, font=font, fill=axis_color, anchor="lm")
+        x += 74 + round(draw.textlength(label, font=font))
     # Bound the number of bars for an all-time report spanning years.
     step = max(1, math.ceil(len(series) / CHART_MAX_BARS))
     groups = [series[index:index + step] for index in range(0, len(series), step)]
@@ -58,28 +68,41 @@ def traffic_chart(series, format_bytes):
         for group in groups
     ]
     maximum = max((value for totals, _ in bars for value in totals.values()), default=0)
+    width = (right - left) / max(1, len(bars))
+    for index, (_, incomplete) in enumerate(bars):
+        if incomplete:
+            start = round(left + index * width)
+            end = round(left + (index + 1) * width) - 1
+            draw.rectangle((start, top, end, bottom), fill=incomplete_color)
     for index in range(5):
         y = bottom - index * (bottom - top) / 4
-        draw.line((left, y, right, y), fill="#dde2e8")
-        draw.text((8, y - 6), format_bytes(maximum * index / 4), fill="#26313f")
-    width = (right - left) / max(1, len(bars))
-    for index, (totals, incomplete) in enumerate(bars):
+        draw.line((left, y, right, y), fill="#ccd4de", width=2)
+        draw.text(
+            (left - 18, y), format_bytes(maximum * index / 4),
+            font=font, fill=axis_color, anchor="rm",
+        )
+    for index, (totals, _) in enumerate(bars):
         x = left + index * width
-        if incomplete:
-            draw.rectangle((x, top, x + width - 1, bottom), fill="#e6e9ed")
         for offset, (key, color) in enumerate(colors.items()):
             if totals[key]:
-                height = max(1, totals[key] / maximum * (bottom - top))
-                start = x + offset * width / 2
-                draw.rectangle((start, bottom - height, start + width / 2 - 0.5, bottom), fill=color)
+                height = max(1, round(totals[key] / maximum * (bottom - top)))
+                start = round(x + offset * width / 2)
+                end = round(x + (offset + 1) * width / 2) - 1
+                draw.rectangle((start, bottom - height, end, bottom - 1), fill=color)
     if series:
-        for index in sorted({0, len(groups) // 2, len(groups) - 1}):
+        ticks = [(0, left, "lt")]
+        if len(groups) > 2:
+            middle = len(groups) // 2
+            ticks.append((middle, left + middle * width, "mt"))
+        if len(groups) > 1:
+            ticks.append((len(groups) - 1, right, "rt"))
+        for index, x, anchor in ticks:
             time = datetime.fromtimestamp(groups[index][0]["start"], timezone.utc)
-            x = min(right - 92, left + index * width)
-            if len(groups) < 3 and index:
-                x = right - 92
-            draw.text((x, 292), time.strftime("%m-%d %H:%M"), fill="#26313f")
-    draw.text((left, 315), "UTC", fill="#26313f")
+            draw.text(
+                (x, 652), time.strftime("%m-%d %H:%M"),
+                font=font, fill=axis_color, anchor=anchor,
+            )
+    draw.text((left, 706), "UTC", font=font, fill=axis_color, anchor="lt")
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
