@@ -1,0 +1,26 @@
+[Unit]
+Description=WireGuard traffic history
+After={{ wg_admin_systemd_unit | default('wg-admin.service') }}
+
+[Service]
+Type=simple
+User=wg-mon
+Group=wg-mon
+SupplementaryGroups={{ wg_admin_socket_group | default('wg-admin') }}
+WorkingDirectory=/opt/wg-mon
+RuntimeDirectory=wg-mon
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+StateDirectory=wg-mon
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -m wg_mon serve --admin-socket "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

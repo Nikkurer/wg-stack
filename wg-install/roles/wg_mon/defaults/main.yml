@@ -1,0 +1,3 @@
+---
+wg_mon_enabled: false
+wg_mon_source: "{{ playbook_dir }}/../../wg-mon"

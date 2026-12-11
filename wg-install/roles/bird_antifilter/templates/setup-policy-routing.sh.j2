@@ -3,10 +3,24 @@ set -euo pipefail
 
 NAME="{{ wg_vpn_table_name }}"
 
+deadline=$((SECONDS + 25))
+while ! addresses=$(ip -o -4 address show dev wg-ru-clients up scope global 2>/dev/null) || [[ -z "$addresses" ]]; do
+  if (( SECONDS >= deadline )); then
+    echo "wg-ru-clients did not come up with an IPv4 address" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
 for family in -4 -6; do
   rule=(priority 100 iif wg-ru-clients lookup "${NAME}")
   existing=$(ip "$family" rule show "${rule[@]}")
   if [[ -z "$existing" ]]; then
     ip "$family" rule add "${rule[@]}"
+  fi
+  existing=$(ip "$family" rule show "${rule[@]}")
+  if [[ -z "$existing" || "$existing" == *'[detached]'* ]]; then
+    echo "Policy routing rule is missing or detached for $family" >&2
+    exit 1
   fi
 done

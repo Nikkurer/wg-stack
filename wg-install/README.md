@@ -186,6 +186,25 @@ ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_pr
 
 ## Теги Ansible
 
+### Учёт трафика через wg-mon
+
+На RU-шлюзе с работающим `wg-admin` можно включить сбор статистики трафика.
+Добавьте в `inventory/group_vars/ru.yml`:
+
+```yaml
+wg_mon_enabled: true
+# wg_mon_source: /absolute/path/to/wg-mon
+```
+
+По умолчанию роль берёт исходники из соседнего каталога `../wg-mon` на
+контроллере. Для первой установки используйте `make deploy-ru`, а для установки
+поверх настроенного API или отдельного обновления коллектора —
+`PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_mon`.
+Нужны Python 3.9+ и SQLite 3.24+ на шлюзе. Коллектор читает Unix-сокет
+`wg-admin`, хранит историю в `/var/lib/wg-mon` и выдаёт отчёты через
+`/run/wg-mon/wg-mon.sock`. Доступ к сокету отчётов предоставляется группе
+`wg-mon`. Обновление кода перезапускает только коллектор.
+
 Если на уже настроенном RU изменились только бинарники `wg-admin` и `wgctl`,
 обновите их вместе, без полной раскатки:
 

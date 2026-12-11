@@ -13,3 +13,15 @@
 - name: Reload systemd
   ansible.builtin.systemd:
     daemon_reload: true
+
+- name: Restart systemd-networkd
+  ansible.builtin.systemd:
+    name: systemd-networkd.service
+    state: restarted
+  listen: Apply networkd policy routing configuration
+
+- name: Restore VPN rules after restarting systemd-networkd
+  ansible.builtin.systemd:
+    name: wg-policy-routing.service
+    state: restarted
+  listen: Apply networkd policy routing configuration

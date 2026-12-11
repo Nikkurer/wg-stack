@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+TimeoutStartSec=35s
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/wg-setup-policy-routing.sh
 

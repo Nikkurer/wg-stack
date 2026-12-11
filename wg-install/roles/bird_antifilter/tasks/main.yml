@@ -59,6 +59,25 @@
     group: root
     mode: "0644"
 
+- name: Ensure networkd configuration drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/networkd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Preserve externally managed policy routing rules
+  ansible.builtin.copy:
+    dest: /etc/systemd/networkd.conf.d/90-wg-policy-routing.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Network]
+      ManageForeignRoutingPolicyRules=no
+  notify: Apply networkd policy routing configuration
+
 - name: Deploy policy routing systemd unit
   ansible.builtin.template:
     src: wg-policy-routing.service.j2
@@ -132,8 +151,9 @@
 - name: Enable policy routing rules
   ansible.builtin.systemd:
     name: wg-policy-routing.service
+    daemon_reload: true
     enabled: true
-    state: started
+    state: restarted
 
 - name: Enable and start BIRD
   ansible.builtin.systemd:

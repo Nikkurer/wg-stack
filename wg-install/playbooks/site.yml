@@ -33,6 +33,9 @@
       tags: [bird, bird_antifilter]
     - role: dns_domain_ru
       tags: [dns, domain_ru]
+    - role: wg_mon
+      when: wg_mon_enabled | default(false) | bool
+      tags: [wg_mon]
 
 - name: Configure telego MTProto proxy
   hosts: all

@@ -1,0 +1,74 @@
+---
+- name: Require the wg-admin peer backend
+  ansible.builtin.assert:
+    that: (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+    fail_msg: wg-mon requires an installed wg-admin API on the RU gateway.
+
+- name: Check controller source files
+  ansible.builtin.stat:
+    path: "{{ wg_mon_source }}/wg_mon/{{ item }}"
+  loop: [__init__.py, __main__.py, store.py, unix_http.py]
+  delegate_to: localhost
+  become: false
+  register: wg_mon_sources
+  failed_when: not (wg_mon_sources.stat.isreg | default(false))
+
+- name: Create collector group
+  ansible.builtin.group:
+    name: wg-mon
+    system: true
+
+- name: Create collector account
+  ansible.builtin.user:
+    name: wg-mon
+    group: wg-mon
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Check Python and SQLite runtime
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - import sqlite3, sys; sys.exit(not (sys.version_info >= (3, 9) and sqlite3.sqlite_version_info >= (3, 24, 0)))
+  changed_when: false
+
+- name: Create collector code directory
+  ansible.builtin.file:
+    path: /opt/wg-mon/wg_mon
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install collector modules
+  ansible.builtin.copy:
+    src: "{{ wg_mon_source }}/wg_mon/{{ item }}"
+    dest: "/opt/wg-mon/wg_mon/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [__init__.py, __main__.py, store.py, unix_http.py]
+  register: wg_mon_code
+
+- name: Install collector unit
+  ansible.builtin.template:
+    src: wg-mon.service.j2
+    dest: /etc/systemd/system/wg-mon.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: wg_mon_unit
+
+- name: Enable and start collector
+  ansible.builtin.systemd:
+    name: wg-mon.service
+    daemon_reload: "{{ wg_mon_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if wg_mon_code.changed or wg_mon_unit.changed else 'started' }}"
+
+- name: Wait for collector socket
+  ansible.builtin.wait_for:
+    path: /run/wg-mon/wg-mon.sock
+    timeout: 15
