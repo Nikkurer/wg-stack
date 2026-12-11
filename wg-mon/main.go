@@ -161,13 +161,15 @@ func (s *store) handleReport(w http.ResponseWriter, r *http.Request) {
 			bucket = "day"
 		}
 	}
-	resolution := map[string]int64{"hour": hour, "day": day}[bucket]
+	resolution := map[string]int64{"minute": minute, "10min": 10 * minute, "hour": hour, "day": day}[bucket]
 	if !ok || resolution == 0 {
 		fail(400, "invalid_request")
 		return
 	}
 	result, err := s.report(r.Context(), q.Get("public_key"), window, resolution, time.Now().Unix())
 	switch {
+	case errors.Is(err, errMinuteRetention):
+		fail(400, "minute_data_expired")
 	case errors.Is(err, errHourlyRetention):
 		fail(400, "invalid_request")
 	case err != nil:

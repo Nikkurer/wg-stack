@@ -7,7 +7,8 @@ import (
 	"slices"
 )
 
-var periods = map[string]int64{"24h": day, "7d": 7 * day, "30d": 30 * day, "all": 0}
+var periods = map[string]int64{"1h": hour, "24h": day, "7d": 7 * day, "30d": 30 * day, "all": 0}
+var errMinuteRetention = errors.New("minute data is retained for 7 days")
 var errHourlyRetention = errors.New("hourly series is retained for 90 days; request day resolution")
 
 type point struct {
@@ -72,6 +73,9 @@ func (s *store) report(ctx context.Context, key string, window, resolution, now 
 		requested = end - window
 	}
 	start := max(first.first, requested)
+	if resolution < hour && start < (now-7*day)/hour*hour {
+		return nil, errMinuteRetention
+	}
 	if resolution == hour && start < (now-90*day)/day*day {
 		return nil, errHourlyRetention
 	}

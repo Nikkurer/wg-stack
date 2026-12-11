@@ -90,3 +90,40 @@ func TestGapAcrossPeriodBoundary(t *testing.T) {
 		t.Fatalf("uncertain traffic was assigned to the requested window: %+v", r.Gaps)
 	}
 }
+
+func TestDetailedTrafficBuckets(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(ctx, filepath.Join(t.TempDir(), "traffic.sqlite3"), minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+
+	for i := int64(0); i <= 20; i++ {
+		sample := snapshot{"wg0", "server", map[string]counters{"peer": {i * 3, i * 5}}}
+		if err := s.record(ctx, start+i*minute, sample); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, resolution := range []int64{minute, 10 * minute} {
+		r, err := s.report(ctx, "peer", hour, resolution, start+20*minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Series) != int(20*minute/resolution) || r.Totals != (counters{60, 100}) {
+			t.Fatalf("resolution %d: unexpected totals or point count", resolution)
+		}
+		for _, point := range r.Series {
+			if point.RX == nil || point.TX == nil || *point.RX != 3*resolution/minute || *point.TX != 5*resolution/minute {
+				t.Fatalf("resolution %d: unexpected point %+v", resolution, point)
+			}
+		}
+	}
+	now := int64(start + 8*day)
+	if err := s.compact(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.report(ctx, "peer", 0, minute, now); err != errMinuteRetention {
+		t.Fatalf("expected expired minute history, got %v", err)
+	}
+}
