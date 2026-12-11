@@ -1,6 +1,8 @@
 ANSIBLE ?= PYENV_VERSION=ansible ansible-playbook
 PLAYBOOK ?= playbooks/site.yml
 VERIFY ?= playbooks/verify.yml
+
+.PHONY: update-wg-tools deploy-wg-mon deploy-wg-bot
 MTU_CLIENT_PEER ?= 10.245.80.1
 MTU_MIN ?= 1280
 MTU_MAX ?= 1448
@@ -16,6 +18,9 @@ help:
 	@echo "  deploy                Выполнить полное развёртывание: сначала EU, затем RU"
 	@echo "  deploy-eu             Настроить только выходной узел EU"
 	@echo "  deploy-ru             Настроить только входной узел RU"
+	@echo "  update-wg-tools       Обновить wg-admin, wgctl и включённый wg-mon"
+	@echo "  deploy-wg-mon         Установить или обновить коллектор wg-mon"
+	@echo "  deploy-wg-bot         Установить или обновить Telegram-бот wg-bot"
 	@echo "  verify                Проверить работу серверов после развёртывания"
 	@echo "  mtu-servers           Найти максимальный MTU между шлюзами с временным повышением"
 	@echo "  mtu-client            Проверить MTU с подключённого VPN-клиента до RU"
@@ -41,6 +46,15 @@ deploy-eu:
 
 deploy-ru:
 	$(ANSIBLE) $(PLAYBOOK) --limit ru
+
+update-wg-tools:
+	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_tools
+
+deploy-wg-mon:
+	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_mon
+
+deploy-wg-bot:
+	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_bot
 
 deploy:
 	$(ANSIBLE) $(PLAYBOOK)

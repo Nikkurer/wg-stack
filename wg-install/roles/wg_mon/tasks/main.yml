@@ -1,17 +1,26 @@
 ---
 - name: Require the wg-admin peer backend
   ansible.builtin.assert:
-    that: (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
-    fail_msg: wg-mon requires an installed wg-admin API on the RU gateway.
+    that:
+      - (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+      - wg_mon_binary_src is match('^/')
+    fail_msg: wg-mon requires the wg-admin backend and an absolute controller path to a Linux binary (wg_mon_binary_src).
 
-- name: Check controller source files
-  ansible.builtin.stat:
-    path: "{{ wg_mon_source }}/wg_mon/{{ item }}"
-  loop: [__init__.py, __main__.py, store.py, unix_http.py]
-  delegate_to: localhost
-  become: false
-  register: wg_mon_sources
-  failed_when: not (wg_mon_sources.stat.isreg | default(false))
+- name: Stage collector binary
+  ansible.builtin.copy:
+    src: "{{ wg_mon_binary_src }}"
+    dest: /usr/local/bin/wg-mon.candidate
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Validate collector executable and CLI on the gateway
+  ansible.builtin.command:
+    argv: [/usr/local/bin/wg-mon.candidate, serve, --help]
+  register: wg_mon_help
+  changed_when: false
+  failed_when: >-
+    wg_mon_help.rc != 0 or '--admin-socket' not in (wg_mon_help.stdout + wg_mon_help.stderr)
 
 - name: Create collector group
   ansible.builtin.group:
@@ -26,30 +35,14 @@
     create_home: false
     shell: /usr/sbin/nologin
 
-- name: Check Python and SQLite runtime
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/python3
-      - -c
-      - import sqlite3, sys; sys.exit(not (sys.version_info >= (3, 9) and sqlite3.sqlite_version_info >= (3, 24, 0)))
-  changed_when: false
-
-- name: Create collector code directory
-  ansible.builtin.file:
-    path: /opt/wg-mon/wg_mon
-    state: directory
+- name: Install validated collector binary
+  ansible.builtin.copy:
+    remote_src: true
+    src: /usr/local/bin/wg-mon.candidate
+    dest: /usr/local/bin/wg-mon
     owner: root
     group: root
     mode: "0755"
-
-- name: Install collector modules
-  ansible.builtin.copy:
-    src: "{{ wg_mon_source }}/wg_mon/{{ item }}"
-    dest: "/opt/wg-mon/wg_mon/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop: [__init__.py, __main__.py, store.py, unix_http.py]
   register: wg_mon_code
 
 - name: Install collector unit
@@ -69,6 +62,9 @@
     state: "{{ 'restarted' if wg_mon_code.changed or wg_mon_unit.changed else 'started' }}"
 
 - name: Wait for collector socket
-  ansible.builtin.wait_for:
+  ansible.builtin.stat:
     path: /run/wg-mon/wg-mon.sock
-    timeout: 15
+  register: wg_mon_socket_status
+  until: wg_mon_socket_status.stat.issock | default(false)
+  retries: 15
+  delay: 1

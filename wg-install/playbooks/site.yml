@@ -19,6 +19,11 @@
         name: wg_admin
         tasks_from: refresh-binaries
       tags: [never, wg_tools]
+    - name: Update the optional traffic collector after the API
+      ansible.builtin.import_role:
+        name: wg_mon
+      when: wg_mon_enabled | default(false) | bool
+      tags: [never, wg_tools]
   roles:
     - role: amneziawg_common
       tags: [amneziawg, common]

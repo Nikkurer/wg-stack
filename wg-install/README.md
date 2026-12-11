@@ -212,6 +212,11 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_b
 
 ## Теги Ansible
 
+`make update-wg-tools` обновляет `wg-admin` и `wgctl` на настроенном RU-шлюзе.
+Если задано `wg_mon_enabled: true`, после них устанавливается или обновляется
+коллектор из `wg_mon_binary_src`. Для отдельного запуска есть
+`make deploy-wg-mon` и `make deploy-wg-bot`.
+
 ### Учёт трафика через wg-mon
 
 На RU-шлюзе с работающим `wg-admin` можно включить сбор статистики трафика.
@@ -219,17 +224,42 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_b
 
 ```yaml
 wg_mon_enabled: true
-# wg_mon_source: /absolute/path/to/wg-mon
+wg_mon_binary_src: /absolute/controller/path/wg-mon-linux-amd64
 ```
 
-По умолчанию роль берёт исходники из соседнего каталога `../wg-mon` на
-контроллере. Для первой установки используйте `make deploy-ru`, а для установки
+Укажите абсолютный путь на контроллере к Linux-бинарнику для архитектуры шлюза.
+Можно взять артефакт релиза `wg-mon` или собрать его из соседнего проекта:
+
+```bash
+(cd ../wg-mon && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/wg-mon-linux-amd64 .)
+```
+
+Для первой установки используйте `make deploy-ru`, а для установки
 поверх настроенного API или отдельного обновления коллектора —
 `PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_mon`.
-Нужны Python 3.9+ и SQLite 3.24+ на шлюзе. Коллектор читает Unix-сокет
+SQLite встроена в бинарник. Коллектор читает Unix-сокет
 `wg-admin`, хранит историю в `/var/lib/wg-mon` и выдаёт отчёты через
 `/run/wg-mon/wg-mon.sock`. Доступ к сокету отчётов предоставляется группе
-`wg-mon`. Обновление кода перезапускает только коллектор.
+`wg-mon`. Обновление бинарника или unit перезапускает только коллектор.
+
+#### Переход с Python-версии
+
+1. На RU-шлюзе остановите коллектор и сделайте закрытую копию всего каталога
+   состояния, включая файлы журнала SQLite:
+
+   ```bash
+   sudo systemctl stop wg-mon.service
+   sudo install -d -m 0700 /root/wg-mon-backups
+   sudo cp -a /var/lib/wg-mon "/root/wg-mon-backups/$(date +%Y%m%d-%H%M%S)"
+   ```
+
+2. Запустите раскатку с тегом `wg_mon`. Роль заменит прежний unit и запустит
+   Go-версию с той же базой `/var/lib/wg-mon/traffic.sqlite3` и тем же сокетом.
+3. Проверьте `sudo systemctl status wg-mon.service`,
+   `sudo journalctl -u wg-mon.service -n 30` и запрос отчёта через бота.
+   После проверки удалите старый пакет Python командой
+   `sudo rm -r -- /opt/wg-mon/wg_mon`. Сохраните каталог `/var/lib/wg-mon`,
+   пользователя и группу `wg-mon`: они используются Go-версией.
 
 Если на уже настроенном RU изменились только бинарники `wg-admin` и `wgctl`,
 обновите их вместе, без полной раскатки:
