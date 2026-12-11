@@ -1,0 +1,114 @@
+---
+- name: Validate bot configuration
+  ansible.builtin.assert:
+    that:
+      - (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+      - wg_bot_allowed_users is sequence and wg_bot_allowed_users is not string and wg_bot_allowed_users is not mapping
+      - wg_bot_allowed_users | length > 0
+      - wg_bot_allowed_users | map('string') | reject('match', '^[1-9][0-9]*$') | list | length == 0
+      - wg_bot_telegram_token is match('^[0-9]+:[A-Za-z0-9_-]+$')
+  no_log: true
+
+- name: Read socket access groups
+  ansible.builtin.getent:
+    database: group
+    key: "{{ item }}"
+  loop: "{{ [wg_admin_socket_group | default('wg-admin')] + (['wg-mon'] if wg_mon_enabled | default(false) | bool else []) }}"
+
+- name: Wait for required Unix sockets
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ [wg_admin_socket | default('/run/wg-admin/wg-admin.sock')] + (['/run/wg-mon/wg-mon.sock'] if wg_mon_enabled | default(false) | bool else []) }}"
+  register: wg_bot_socket
+  until: wg_bot_socket.stat.issock | default(false)
+  retries: 8
+  delay: 1
+
+- name: Install Docker Compose
+  ansible.builtin.apt:
+    name: docker-compose-v2
+    state: present
+
+- name: Create private bot directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop: [/opt/wg-bot, /opt/wg-bot/build]
+
+- name: Create persistent storage for the container user
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  loop: [/var/lib/wg-bot/state, /var/lib/wg-bot/clients]
+
+- name: Copy only the required Docker build inputs
+  ansible.builtin.copy:
+    src: "{{ wg_bot_source }}/{{ item }}"
+    dest: /opt/wg-bot/build/
+    owner: root
+    group: root
+  loop: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, wg_bot]
+
+- name: Render the shared AmneziaWG client profile
+  ansible.builtin.template:
+    src: "{{ role_path }}/../amneziawg_clients/templates/client.conf.j2"
+    dest: /opt/wg-bot/client.conf.template
+    owner: root
+    group: "1000"
+    mode: "0640"
+  vars:
+    wgctl_placeholders: true
+  no_log: true
+  diff: false
+
+- name: Write private bot configuration
+  ansible.builtin.copy:
+    dest: /opt/wg-bot/config.yaml
+    owner: root
+    group: "1000"
+    mode: "0640"
+    content: |
+      WG_SUBNET: {{ wg_client_ipv4_prefix | to_json }}
+      WG_BACKEND: amneziawg-docker
+      CLIENT_PROFILE_TEMPLATE: /config/client.conf.template
+      WG_ADMIN_SOCKET: {{ ('/run/wg-admin/' + (wg_admin_socket | default('/run/wg-admin/wg-admin.sock') | basename)) | to_json }}
+      ALLOWED_USERS: {{ wg_bot_allowed_users | map('int') | list | to_json }}
+      TELEGRAM_TOKEN: {{ wg_bot_telegram_token | to_json }}
+      {% if wg_mon_enabled | default(false) | bool %}
+      WG_MON_SOCKET: /run/wg-mon/wg-mon.sock
+      {% endif %}
+  no_log: true
+  diff: false
+
+- name: Read configuration digests for container recreation
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop: [/opt/wg-bot/config.yaml, /opt/wg-bot/client.conf.template]
+  register: wg_bot_config_files
+  no_log: true
+
+- name: Install bot Compose definition
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: /opt/wg-bot/compose.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    wg_bot_config_revision: "{{ wg_bot_config_files.results | map(attribute='stat.checksum') | join | hash('sha256') }}"
+  no_log: true
+  diff: false
+
+- name: Build and converge the bot container
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --build, wg-bot]
+    chdir: /opt/wg-bot
+  register: wg_bot_compose
+  changed_when: (wg_bot_compose.stdout + wg_bot_compose.stderr) is search('Created|Recreated|Started')

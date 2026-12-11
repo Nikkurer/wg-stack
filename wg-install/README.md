@@ -184,6 +184,32 @@ ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru   # telego
 ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_proxy
 ```
 
+## Telegram-бот wg-bot
+
+На RU-шлюзе с работающим `wg-admin` задайте в `inventory/group_vars/ru.yml`:
+
+```yaml
+wg_bot_enabled: true
+wg_bot_allowed_users:
+  - 123456789
+# wg_bot_source: /absolute/path/to/wg-bot
+```
+
+Запишите токен бота в Ansible Vault как `vault_wg_bot_telegram_token`.
+Если `wg-admin` ограничивает изменяющие операции по UID, включите UID
+контейнера `1000` в разрешённый список и сохраните остальные записи.
+
+Для первой раскатки вместе с API используйте `make deploy-ru`.
+Для отдельной установки на настроенном RU-шлюзе или обновления бота:
+
+```bash
+PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_bot
+```
+
+По умолчанию Docker собирает образ из соседнего каталога `../wg-bot`.
+Файлы клиентов и состояние хранятся в `/var/lib/wg-bot`.
+При `wg_mon_enabled: true` бот также получает доступ к сокету отчётов.
+
 ## Теги Ansible
 
 ### Учёт трафика через wg-mon

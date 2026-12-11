@@ -1,0 +1,27 @@
+services:
+  wg-bot:
+    build:
+      context: ./build
+      network: host
+    image: wg-bot:local
+    network_mode: host
+    restart: unless-stopped
+    command: ["python", "-m", "wg_bot", "-c", "/config/config.yaml"]
+    environment:
+      WGBOT_LOG_DIR: /app/state
+    labels:
+      org.wg-install.config-revision: "{{ wg_bot_config_revision }}"
+    group_add:
+      - "{{ ansible_facts.getent_group[wg_admin_socket_group | default('wg-admin')][1] }}"
+{% if wg_mon_enabled | default(false) | bool %}
+      - "{{ ansible_facts.getent_group['wg-mon'][1] }}"
+{% endif %}
+    volumes:
+      - "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') | dirname }}:/run/wg-admin:ro"
+{% if wg_mon_enabled | default(false) | bool %}
+      - /run/wg-mon:/run/wg-mon:ro
+{% endif %}
+      - ./config.yaml:/config/config.yaml:ro
+      - ./client.conf.template:/config/client.conf.template:ro
+      - /var/lib/wg-bot/clients:/var/lib/wg/clients
+      - /var/lib/wg-bot/state:/app/state

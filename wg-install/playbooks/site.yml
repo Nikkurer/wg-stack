@@ -36,6 +36,9 @@
     - role: wg_mon
       when: wg_mon_enabled | default(false) | bool
       tags: [wg_mon]
+    - role: wg_bot
+      when: wg_bot_enabled | default(false) | bool
+      tags: [wg_bot]
 
 - name: Configure telego MTProto proxy
   hosts: all
