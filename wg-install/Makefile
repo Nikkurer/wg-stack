@@ -3,6 +3,14 @@ VAULT_ARGS ?= --ask-vault-pass
 PLAYBOOK ?= playbooks/site.yml
 VERIFY ?= playbooks/verify.yml
 
+# Ansible also accepts ANSIBLE_INVENTORY for direct CLI invocations.
+ifdef WG_INVENTORY
+ifeq ($(wildcard $(WG_INVENTORY)),)
+$(error WG_INVENTORY path "$(WG_INVENTORY)" does not exist)
+endif
+export ANSIBLE_INVENTORY := $(abspath $(WG_INVENTORY))
+endif
+
 .PHONY: update-wg-tools deploy-wg-mon deploy-wg-bot
 MTU_CLIENT_PEER ?= 10.245.80.1
 MTU_MIN ?= 1280
@@ -26,6 +34,7 @@ help:
 	@echo "  mtu-servers           Найти максимальный MTU между шлюзами с временным повышением"
 	@echo "  mtu-client            Проверить MTU с подключённого VPN-клиента до RU"
 	@echo "  rollout               Проверить синтаксис, SSH и sudo, выполнить деплой и запустить verify"
+	@echo "  WG_INVENTORY          Путь к hosts.yml внешнего inventory"
 	@echo "  VAULT_ARGS            По умолчанию --ask-vault-pass, можно передать --vault-password-file или --vault-id"
 
 vault-keys:
