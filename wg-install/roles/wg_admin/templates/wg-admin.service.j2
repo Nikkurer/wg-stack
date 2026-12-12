@@ -1,5 +1,5 @@
 [Unit]
-Description=WireGuard admin API ({{ ansible_hostname }} / {{ wg_admin_interface }})
+Description=WireGuard admin API ({{ ansible_facts['hostname'] }} / {{ wg_admin_interface }})
 After=network-online.target amneziawg-{{ wg_admin_interface }}.service
 Wants=network-online.target
 ConditionPathExists=!{{ wg_admin_config_dir }}/.render-pending

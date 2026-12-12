@@ -25,7 +25,7 @@ cp inventory/group_vars/eu.yml.example inventory/group_vars/eu.yml
 cp inventory/group_vars/ru.yml.example inventory/group_vars/ru.yml
 ```
 
-Заполните `ansible_domain` и реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу в `inventory/group_vars/all/vars.yml`. SSH-подключение идёт на `<имя_хоста>.<ansible_domain>` (например `wgrutest.example.com`).
+Заполните `ssh_domain` и реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу в `inventory/group_vars/all/vars.yml`. SSH-подключение идёт на `<имя_хоста>.<ssh_domain>` (например `wgrutest.example.com`).
 
 **Важно:** используйте каталог `inventory/group_vars/all/`, а не файл `all.yml` рядом с ним — иначе Ansible проигнорирует переменные из `all/`.
 

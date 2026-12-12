@@ -12,10 +12,9 @@ services:
     labels:
       org.wg-install.config-revision: "{{ wg_bot_config_revision }}"
     group_add:
-      - "{{ ansible_facts.getent_group[wg_admin_socket_group | default('wg-admin')][1] }}"
-{% if wg_mon_enabled | default(false) | bool %}
-      - "{{ ansible_facts.getent_group['wg-mon'][1] }}"
-{% endif %}
+{% for group_result in wg_bot_socket_groups.results %}
+      - "{{ group_result.ansible_facts.getent_group[group_result.item][1] }}"
+{% endfor %}
     volumes:
       - "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') | dirname }}:/run/wg-admin:ro"
 {% if wg_mon_enabled | default(false) | bool %}

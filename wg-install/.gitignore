@@ -16,6 +16,7 @@ inventory/*.yml
 !inventory/*.yml.example
 *.retry
 .ansible/
+vault.pw
 
 # WireGuard client configs with private keys
 roles/wireguard_client/files/wg-clients/*.conf

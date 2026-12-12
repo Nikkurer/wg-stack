@@ -1,4 +1,5 @@
 ANSIBLE ?= PYENV_VERSION=ansible ansible-playbook
+VAULT_ARGS ?= --ask-vault-pass
 PLAYBOOK ?= playbooks/site.yml
 VERIFY ?= playbooks/verify.yml
 
@@ -25,6 +26,7 @@ help:
 	@echo "  mtu-servers           Найти максимальный MTU между шлюзами с временным повышением"
 	@echo "  mtu-client            Проверить MTU с подключённого VPN-клиента до RU"
 	@echo "  rollout               Проверить синтаксис, SSH и sudo, выполнить деплой и запустить verify"
+	@echo "  VAULT_ARGS            По умолчанию --ask-vault-pass, можно передать --vault-password-file или --vault-id"
 
 vault-keys:
 	./scripts/generate-vault-keys.sh
@@ -33,37 +35,37 @@ amneziawg-vault-keys:
 	./scripts/generate-amneziawg-vault-keys.sh
 
 syntax-check:
-	$(ANSIBLE) --syntax-check $(PLAYBOOK)
-	$(ANSIBLE) --syntax-check $(VERIFY)
-	$(ANSIBLE) --syntax-check playbooks/mtu.yml
+	$(ANSIBLE) $(VAULT_ARGS) --syntax-check $(PLAYBOOK)
+	$(ANSIBLE) $(VAULT_ARGS) --syntax-check $(VERIFY)
+	$(ANSIBLE) $(VAULT_ARGS) --syntax-check playbooks/mtu.yml
 
 ping:
-	PYENV_VERSION=ansible ansible eu,ru -e ansible_become=false -m ping
-	PYENV_VERSION=ansible ansible eu,ru -e ansible_become=false -m command -a 'sudo -n -u root true'
+	PYENV_VERSION=ansible ansible $(VAULT_ARGS) eu,ru -e ansible_become=false -m ping
+	PYENV_VERSION=ansible ansible $(VAULT_ARGS) eu,ru -e ansible_become=false -m command -a 'sudo -n -u root true'
 
 deploy-eu:
-	$(ANSIBLE) $(PLAYBOOK) --limit eu
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK) --limit eu
 
 deploy-ru:
-	$(ANSIBLE) $(PLAYBOOK) --limit ru
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK) --limit ru
 
 update-wg-tools:
-	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_tools
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK) --limit ru --tags wg_tools
 
 deploy-wg-mon:
-	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_mon
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK) --limit ru --tags wg_mon
 
 deploy-wg-bot:
-	$(ANSIBLE) $(PLAYBOOK) --limit ru --tags wg_bot
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK) --limit ru --tags wg_bot
 
 deploy:
-	$(ANSIBLE) $(PLAYBOOK)
+	$(ANSIBLE) $(VAULT_ARGS) $(PLAYBOOK)
 
 verify:
-	$(ANSIBLE) $(VERIFY)
+	$(ANSIBLE) $(VAULT_ARGS) $(VERIFY)
 
 mtu-servers:
-	$(ANSIBLE) playbooks/mtu.yml -e "mtu_min=$(MTU_MIN) mtu_max=$(MTU_MAX)"
+	$(ANSIBLE) $(VAULT_ARGS) playbooks/mtu.yml -e "mtu_min=$(MTU_MIN) mtu_max=$(MTU_MAX)"
 
 mtu-client:
 	python3 scripts/check-vpn-mtu.py "$(MTU_CLIENT_PEER)" --min "$(MTU_MIN)" --max "$(MTU_MAX)"

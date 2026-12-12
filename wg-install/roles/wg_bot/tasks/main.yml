@@ -1,19 +1,40 @@
 ---
-- name: Validate bot configuration
+- name: Validate peer ownership
   ansible.builtin.assert:
     that:
       - (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+    fail_msg: "Set amneziawg_peer_owner to 'wg-admin' to enable the bot."
+
+- name: Validate allowed Telegram users
+  ansible.builtin.assert:
+    that:
       - wg_bot_allowed_users is sequence and wg_bot_allowed_users is not string and wg_bot_allowed_users is not mapping
       - wg_bot_allowed_users | length > 0
       - wg_bot_allowed_users | map('string') | reject('match', '^[1-9][0-9]*$') | list | length == 0
-      - wg_bot_telegram_token is match('^[0-9]+:[A-Za-z0-9_-]+$')
+    fail_msg: "Set wg_bot_allowed_users to a non-empty YAML list of positive numeric Telegram user IDs."
+
+- name: Check Telegram token without displaying it
+  ansible.builtin.set_fact:
+    wg_bot_token_check: >-
+      {{ 'missing' if not (wg_bot_telegram_token | default('')) else
+         ('valid' if wg_bot_telegram_token is match('^[0-9]+:[A-Za-z0-9_-]+$') else 'invalid') }}
   no_log: true
+
+- name: Validate Telegram token
+  ansible.builtin.assert:
+    that:
+      - wg_bot_token_check == 'valid'
+    fail_msg: >-
+      {{ 'Telegram bot token is missing. Set vault_wg_bot_telegram_token in Ansible Vault.'
+         if wg_bot_token_check == 'missing' else
+         'Telegram bot token has an invalid format. Set vault_wg_bot_telegram_token to the full token from BotFather.' }}
 
 - name: Read socket access groups
   ansible.builtin.getent:
     database: group
     key: "{{ item }}"
   loop: "{{ [wg_admin_socket_group | default('wg-admin')] + (['wg-mon'] if wg_mon_enabled | default(false) | bool else []) }}"
+  register: wg_bot_socket_groups
 
 - name: Wait for required Unix sockets
   ansible.builtin.stat:

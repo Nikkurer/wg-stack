@@ -1,9 +1,9 @@
 ansible_user: deploy
 ansible_ssh_private_key_file: ~/.ssh/your_deploy_key
 
-# SSH FQDN: <inventory_hostname>.<ansible_domain>
-ansible_domain: example.com
-ansible_host: "{{ inventory_hostname }}.{{ ansible_domain }}"
+# SSH FQDN: <inventory_hostname>.<ssh_domain>
+ssh_domain: example.com
+ansible_host: "{{ inventory_hostname }}.{{ ssh_domain }}"
 
 wg_client_port: 443
 wg_tunnel_port: 443
