@@ -1,0 +1,24 @@
+[Unit]
+Description=WireGuard traffic history
+After=wg-admin.service
+
+[Service]
+Type=simple
+User=wg-mon
+Group=wg-mon
+SupplementaryGroups=wg-admin
+RuntimeDirectory=wg-mon
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+StateDirectory=wg-mon
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/wg-mon serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
