@@ -4,7 +4,7 @@ FROM python:3.12-slim-bookworm AS base
 
 # wg genkey / wg pubkey — client key generation stays in the bot (no root required)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends wireguard-tools \
+    && apt-get install -y --no-install-recommends wireguard-tools fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

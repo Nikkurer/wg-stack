@@ -1,0 +1,175 @@
+"""Render both VPN load panels on a common time axis."""
+
+from colorsys import hsv_to_rgb
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from math import ceil
+
+from PIL import Image, ImageDraw, ImageFont
+
+DIRECTIONS = {"both": "Оба", "rx": "От клиентов", "tx": "К клиентам"}
+TOTAL_COLORS = {"both": "#223352", "rx": "#a83828", "tx": "#1b619c"}
+INK = "#26313f"
+MOSCOW = timezone(timedelta(hours=3))
+
+
+def load_rates(report, direction):
+    """Return one rate per client and the sum of available rates for each bucket."""
+    factor = 8 / (report["resolution"] * 1_000_000)
+    fields = ("rx", "tx") if direction == "both" else (direction,)
+    totals = [None] * ((report["end"] - report["start"]) // report["resolution"])
+    clients = []
+    for client in report["clients"]:
+        rates = []
+        for index, point in enumerate(client["series"]):
+            rate = None if point is None else sum(point[field] for field in fields) * factor
+            rates.append(rate)
+            if rate is not None:
+                totals[index] = (totals[index] or 0) + rate
+        clients.append(rates)
+    return totals, clients
+
+
+def _font(size):
+    for name in ("DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def _client_color(index):
+    rgb = hsv_to_rgb((index * 0.61803398875) % 1, (0.72, 0.9)[index % 2], 0.72)
+    return tuple(round(channel * 255) for channel in rgb)
+
+
+def _smooth_run(points, scale):
+    """Interpolate one uninterrupted run through the original, evenly spaced points."""
+    slopes = [next_y - y for (_, y), (_, next_y) in zip(points, points[1:])]
+    # A zero tangent preserves each local extremum. The harmonic mean
+    # keeps the curve between the two sample values on monotone segments.
+    tangents = [slopes[0]]
+    for before, after in zip(slopes, slopes[1:]):
+        tangents.append(2 * before * after / (before + after) if before * after > 0 else 0)
+    tangents.append(slopes[-1])
+
+    curve = [points[0]]
+    for index, ((x, y), (next_x, next_y)) in enumerate(zip(points, points[1:])):
+        width = next_x - x
+        steps = max(3, ceil(width / (2 * scale)))
+        for step in range(1, steps):
+            t = step / steps
+            change = t * t * (3 - 2 * t)
+            tangent = t * (1 - t) * (
+                (1 - t) * tangents[index] - t * tangents[index + 1]
+            )
+            curve.append((x + width * t, y + change * (next_y - y) + tangent))
+        curve.append((next_x, next_y))
+    return curve
+
+
+def _draw_lines(image, box, series, maximum):
+    left, top, right, bottom = box
+    scale = 3
+    padding = 3
+    width, height = right - left, bottom - top
+    size = (width + 2 * padding, height + 2 * padding)
+    overlay = Image.new("RGBA", (size[0] * scale, size[1] * scale))
+    draw = ImageDraw.Draw(overlay)
+    stroke = 3 * scale
+
+    def draw_run(run, color):
+        if not run:
+            return
+        if len(run) > 1:
+            draw.line(_smooth_run(run, scale), fill=color, width=stroke, joint="curve")
+        for x, y in (run[0], run[-1]) if len(run) > 1 else run:
+            radius = (stroke - 1) / 2
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
+
+    for rates, color in series:
+        run = []
+        for index, value in enumerate(rates):
+            if value is None:
+                draw_run(run, color)
+                run.clear()
+                continue
+            x = padding + width * (index + 0.5) / len(rates)
+            y = padding + height * (1 - value / maximum)
+            run.append((x * scale, y * scale))
+        draw_run(run, color)
+
+    overlay = overlay.resize(size, Image.Resampling.LANCZOS)
+    image.paste(overlay, (left - padding, top - padding), overlay)
+
+
+def _draw_panel(image, draw, box, title, series, font):
+    left, top, right, bottom = box
+    axis, heading = font
+    draw.text((left, top - 46), title, font=heading, fill=INK)
+    maximum = max((value for rates, _ in series for value in rates if value is not None), default=0) or 1
+    for step in range(5):
+        y = bottom - (bottom - top) * step / 4
+        draw.line((left, y, right, y), fill="#dbe2ea", width=2)
+        draw.text((left - 16, y), f"{maximum * step / 4:.3g}", font=axis, fill=INK, anchor="rm")
+
+    if any(value is not None for rates, _ in series for value in rates):
+        _draw_lines(image, box, series, maximum)
+    else:
+        draw.text(((left + right) / 2, (top + bottom) / 2), "Нет полных замеров",
+                  font=heading, fill=INK, anchor="mm")
+
+
+def vpn_load_png(report, names, direction):
+    totals, rates = load_rates(report, direction)
+    clients = report["clients"]
+    palette = [_client_color(index) for index in range(len(clients))]
+    columns = 4
+    image = Image.new("RGB", (1600, 980 + ceil(len(clients) / columns) * 31), "#ffffff")
+    draw = ImageDraw.Draw(image)
+    axis, heading, legend = _font(23), _font(32), _font(23)
+    left, right = 144, 1545
+    _draw_panel(image, draw, (left, 85, right, 370), "Все клиенты · Мбит/с",
+                [(totals, TOTAL_COLORS[direction])], (axis, heading))
+    _draw_panel(image, draw, (left, 480, right, 790), "По клиентам · Мбит/с",
+                list(zip(rates, palette, strict=True)), (axis, heading))
+    peak = max(
+        ((index, rate) for index, rate in enumerate(totals) if rate is not None),
+        key=lambda item: item[1],
+        default=None,
+    )
+    if peak is not None:
+        index, rate = peak
+        start = report["start"] + index * report["resolution"]
+        end = start + report["resolution"]
+        first = datetime.fromtimestamp(start, MOSCOW)
+        last = datetime.fromtimestamp(end, MOSCOW)
+        end_format = "%H:%M" if first.date() == last.date() else "%d.%m %H:%M"
+        peak_label = f"Макс. {rate:.3g} Мбит/с · {first:%d.%m %H:%M}–{last:{end_format}} МСК"
+        draw.text((right, 45), peak_label, font=axis, fill=INK, anchor="rt")
+    for value in range(5):
+        x = left + (right - left) * value / 4
+        for top, bottom in ((85, 370), (480, 790)):
+            draw.line((x, bottom + 3, x, bottom + 11), fill=INK, width=2)
+        seconds = report["start"] + (report["end"] - report["start"]) * value / 4
+        stamp = datetime.fromtimestamp(seconds, MOSCOW).strftime("%d.%m %H:%M")
+        draw.text((x, 819), stamp, font=axis, fill=INK, anchor=("lt" if value == 0 else "rt" if value == 4 else "mt"))
+    draw.text((left, 862), "Время МСК · " + DIRECTIONS[direction], font=axis, fill=INK)
+    for index, (client, color, client_rates) in enumerate(zip(clients, palette, rates, strict=True)):
+        key = client["public_key"]
+        label = " ".join(names.get(key, "").split()) or key[:12]
+        label = f"{index + 1}. {label}"
+        maximum = max((value for value in client_rates if value is not None), default=None)
+        suffix = f" · {maximum:.3g} Мбит/с" if maximum is not None else " · нет данных"
+        available = 340 - draw.textlength(suffix, font=legend)
+        if draw.textlength(label, font=legend) > available:
+            while draw.textlength(label + "…", font=legend) > available:
+                label = label[:-1]
+            label += "…"
+        x, y = 55 + index % columns * 390, 927 + index // columns * 31
+        draw.line((x, y, x + 24, y), fill=color, width=5)
+        draw.text((x + 35, y), label + suffix, font=legend, fill=INK, anchor="lm")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()

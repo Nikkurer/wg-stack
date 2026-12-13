@@ -37,10 +37,11 @@ BTN_HELP = "❓ Справка"
 BTN_ADD_CLIENT = "➕ Клиент"
 BTN_DRIFT = "⚠️ Drift"
 BTN_OPERATORS = "👤 Операторы"
+BTN_VPN_LOAD = "Нагрузка VPN"
 
 VIEWER_MENU_BUTTONS = frozenset({BTN_STATUS, BTN_CLIENTS, BTN_HELP})
 ADMIN_MENU_BUTTONS = VIEWER_MENU_BUTTONS | frozenset(
-    {BTN_ADD_CLIENT, BTN_DRIFT, BTN_OPERATORS}
+    {BTN_ADD_CLIENT, BTN_DRIFT, BTN_OPERATORS, BTN_VPN_LOAD}
 )
 
 # --- Callback prefixes ---
@@ -113,7 +114,8 @@ def main_menu(*, is_admin: bool, is_user: bool = True) -> ReplyKeyboardMarkup:
         rows.append(
             [KeyboardButton(text=BTN_DRIFT), KeyboardButton(text=BTN_OPERATORS)]
         )
-    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
+        rows.append([KeyboardButton(text=BTN_VPN_LOAD)])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=is_admin)
 
 
 def client_actions_keyboard(

@@ -54,19 +54,26 @@ func (s *store) report(ctx context.Context, key string, window, resolution, now 
 	if err != nil || len(peers) == 0 {
 		return nil, err
 	}
+	source, err := loadSource(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return buildReport(ctx, tx, peers, key, window, resolution, now, s.reportEnd(source, now))
+}
+
+func (s *store) reportEnd(source sourceState, now int64) int64 {
+	if source.available && now-source.attempted <= s.interval+s.interval/2 {
+		return source.attempted
+	}
+	return max(now, source.attempted)
+}
+
+func buildReport(ctx context.Context, tx *sql.Tx, peers []peer, key string, window, resolution, now, end int64) (*report, error) {
 	first, last := peers[0], peers[0]
 	for _, p := range peers {
 		if p.seen > last.seen {
 			last = p
 		}
-	}
-	source, err := loadSource(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	end := max(now, source.attempted)
-	if source.available && now-source.attempted <= s.interval+s.interval/2 {
-		end = source.attempted
 	}
 	requested := first.first
 	if window > 0 {
@@ -139,7 +146,8 @@ func (r *report) seriesPoint(at int64) *point {
 
 func (r *report) readTraffic(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT t.start,t.rx,t.tx FROM traffic t JOIN peer p USING (public_key)
-  WHERE p.client_id=? AND t.start<? AND t.start+t.resolution>?`, r.ClientID, r.End, r.Start)
+  WHERE p.client_id=? AND t.start>=? AND t.start<? AND t.start+t.resolution>?`,
+		r.ClientID, r.Start-day+1, r.End, r.Start)
 	if err != nil {
 		return err
 	}

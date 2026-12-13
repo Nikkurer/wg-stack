@@ -7,6 +7,7 @@ from aiogram.types import (
 
 from wg_bot.config import BotConfig
 from wg_bot.peers.service import ClientService
+from wg_bot.telegram.handlers.load import show_vpn_load
 from wg_bot.telegram.handlers.operators import cmd_listusers
 from wg_bot.telegram.handlers.peers import cmd_listclients, prompt_add_client
 from wg_bot.telegram.handlers.status import cmd_drift, cmd_status
@@ -17,6 +18,7 @@ from wg_bot.telegram.keyboards import (
     BTN_HELP,
     BTN_OPERATORS,
     BTN_STATUS,
+    BTN_VPN_LOAD,
     main_menu,
 )
 from wg_bot.users import UserManager
@@ -38,10 +40,11 @@ async def cmd_start(message: Message, um: UserManager):
         username=user.username,
     )
     is_admin = um.is_admin(message.from_user.id)
+    load_command = "\nНагрузка VPN — /vpnload." if is_admin else ""
     await message.answer(
         "WireGuard management bot.\n\n"
         "Используйте кнопки меню ниже или команду /help.\n"
-        "Если меню пропало — отправьте /start.",
+        f"Если меню пропало — отправьте /start.{load_command}",
         reply_markup=main_menu(is_admin=is_admin, is_user=True),
     )
 
@@ -75,6 +78,8 @@ async def handle_menu(
         await prompt_add_client(message, state)
     elif text == BTN_DRIFT:
         await cmd_drift(message, wg_admin, um)
+    elif text == BTN_VPN_LOAD:
+        await show_vpn_load(message, service, um)
     elif text == BTN_OPERATORS:
         await cmd_listusers(message, um)
 
@@ -94,6 +99,7 @@ async def cmd_help(message: Message, um: UserManager):
     ]
     if um.is_admin(message.from_user.id):
         lines += [
+            f"  {BTN_VPN_LOAD} (/vpnload) — графики скорости VPN и отдельных клиентов",
             f"  {BTN_DRIFT} — проверка drift wg-admin vs WireGuard",
             f"  {BTN_OPERATORS} — список операторов (добавить / удалить; контакт или picker)",
             "",

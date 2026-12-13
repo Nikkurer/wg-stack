@@ -23,6 +23,15 @@ REPORT_LABELS = {**PERIOD_LABELS, "1h": "1 час"}
 CHART_MAX_BARS = 240
 
 
+async def fetch_vpn_load(socket_path, period):
+    async with httpx.AsyncClient(
+        transport=httpx.AsyncHTTPTransport(uds=socket_path), timeout=10,
+    ) as client:
+        response = await client.get("http://wg-mon/v1/traffic/load", params={"period": period})
+    response.raise_for_status()
+    return response.json()
+
+
 async def fetch_traffic(socket_path, public_key, period, *, bucket=None):
     params = {"public_key": public_key, "period": period}
     if bucket:

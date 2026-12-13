@@ -133,6 +133,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func (s *store) handleReport(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/v1/traffic/load" {
+		s.handleLoad(w, r)
+		return
+	}
 	fail := func(code int, message string) { writeJSON(w, code, map[string]string{"error": message}) }
 	if r.URL.Path != "/v1/traffic" {
 		fail(404, "not_found")

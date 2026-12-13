@@ -23,6 +23,7 @@ from wg_bot.telegram.handlers.common import (
     cmd_start,
     handle_menu,
 )
+from wg_bot.telegram.handlers.load import CB_LOAD, cb_vpn_load, show_vpn_load
 from wg_bot.telegram.handlers.operators import (
     cb_useradd,
     cb_userremove,
@@ -198,6 +199,9 @@ async def main():
     dp.message.register(partial(cmd_start, um=um), Command("start"))
     dp.message.register(partial(cmd_help, um=um), Command("help"))
     dp.message.register(
+        partial(show_vpn_load, service=service, um=um), Command("vpnload")
+    )
+    dp.message.register(
         partial(cmd_status, wg_admin=wg_admin, cfg=bot_cfg, service=service, um=um),
         Command("status"),
     )
@@ -297,6 +301,9 @@ async def main():
         F.text.in_(ADMIN_MENU_BUTTONS),
     )
 
+    dp.callback_query.register(
+        partial(cb_vpn_load, service=service, um=um), F.data.startswith(f"{CB_LOAD}:")
+    )
     dp.callback_query.register(
         partial(cb_stats, service=service, um=um), F.data.startswith("stats:")
     )
