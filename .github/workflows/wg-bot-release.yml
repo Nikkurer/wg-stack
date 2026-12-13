@@ -18,15 +18,15 @@ jobs:
       packages: write
 
     steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v4
+
       - name: Extract image version
         id: version
         shell: bash
         env:
           RELEASE_REF: ${{ github.ref_name }}
         run: echo "tag=${RELEASE_REF#wg-bot/}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout tagged commit
-        uses: actions/checkout@v4
 
       - name: Prepare image metadata
         id: metadata
