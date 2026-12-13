@@ -1,4 +1,6 @@
 ---
+wg_bot_release_version: ''
+wg_bot_local_image: ''
 wg_bot_enabled: false
 wg_bot_source: "{{ playbook_dir }}/../../wg-bot"
 wg_bot_allowed_users: []

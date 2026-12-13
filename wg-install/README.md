@@ -99,11 +99,8 @@ make verify
 не переключает владельца. Для API выберите **явно** `amneziawg_peer_owner: wg-admin`
 в RU group vars; пример: `docs/examples/wg-admin.yml.example`.
 
-Укажите `wg_admin_binary_src` — абсолютный путь на контроллере к доверенному
-Linux ELF для архитектуры RU (например, собранному из совместимого checkout
-командой `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/wg-admin-linux-amd64 .`).
-Нужны `-backend amneziawg-docker` и `-render-only`; старый бинарник, macOS-бинарник
-и URL релиза не подходят. Роль проверяет запуск и CLI кандидата на целевой ОС.
+Выберите источник артефактов по инструкции ниже. Роль проверяет запуск и CLI
+кандидата на целевой ОС перед заменой рабочего бинарника.
 
 **Первое переключение.** Остановите внешние изменения пиров; не запускайте две
 раскатки одновременно. Сделайте закрытую резервную копию финального конфига,
@@ -203,6 +200,39 @@ ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru   # telego
 ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_proxy
 ```
 
+## Источники артефактов
+
+Для деплоя готовых релизов задайте версии в `group_vars/ru.yml` рабочего
+inventory:
+
+```yaml
+wg_artifact_source: release
+wg_tools_release_version: v0.2.2  # Один релиз для wg-admin и wgctl
+wg_mon_release_version: v0.1.1
+wg_bot_release_version: v0.3.4
+```
+
+RU-шлюз скачивает Linux-бинарники для своей архитектуры из
+[Nikkurer/wg-stack Releases](https://github.com/Nikkurer/wg-stack/releases)
+и проверяет каждый по `SHA256SUMS` соответствующего релиза. Docker Compose
+скачивает `ghcr.io/nikkurer/wg-bot:<версия>`. Для загрузки шлюзу нужен HTTPS-доступ
+к GitHub Releases и GHCR.
+
+Для разработки укажите `wg_artifact_source: local` или переопределите режим
+на один запуск:
+
+```bash
+make update-wg-tools VAULT_ARGS='--ask-vault-pass -e wg_artifact_source=local'
+make deploy-wg-bot VAULT_ARGS='--ask-vault-pass -e wg_artifact_source=local'
+```
+
+В локальном режиме `wg_admin_binary_src`, `wgctl_binary_src` и
+`wg_mon_binary_src` указывают на абсолютные пути к готовым Linux-бинарникам
+на контроллере. Бот собирается на RU из каталога `wg_bot_source`. Если
+на RU уже загружен или собран dev-образ, задайте его тег в
+`wg_bot_local_image`, например `wg-bot:dev`. По умолчанию используется
+локальный режим.
+
 ## Telegram-бот wg-bot
 
 На RU-шлюзе с работающим `wg-admin` задайте в `inventory/group_vars/ru.yml`:
@@ -225,7 +255,7 @@ wg_bot_allowed_users:
 PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_bot
 ```
 
-По умолчанию Docker собирает образ из соседнего каталога `../wg-bot`.
+В локальном режиме Docker по умолчанию собирает образ из соседнего каталога `../wg-bot`.
 Файлы клиентов и состояние хранятся в `/var/lib/wg-bot`.
 При `wg_mon_enabled: true` бот также получает доступ к сокету отчётов.
 
@@ -233,7 +263,7 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_b
 
 `make update-wg-tools` обновляет `wg-admin` и `wgctl` на настроенном RU-шлюзе.
 Если задано `wg_mon_enabled: true`, после них устанавливается или обновляется
-коллектор из `wg_mon_binary_src`. Для отдельного запуска есть
+коллектор из выбранного источника. Для отдельного запуска есть
 `make deploy-wg-mon` и `make deploy-wg-bot`.
 
 ### Учёт трафика через wg-mon
@@ -243,11 +273,12 @@ PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_b
 
 ```yaml
 wg_mon_enabled: true
-wg_mon_binary_src: /absolute/controller/path/wg-mon-linux-amd64
+# В режиме release задайте wg_mon_release_version.
+# В режиме local задайте wg_mon_binary_src.
 ```
 
-Укажите абсолютный путь на контроллере к Linux-бинарнику для архитектуры шлюза.
-Можно взять артефакт релиза `wg-mon` или собрать его из соседнего проекта:
+В режиме `local` укажите абсолютный путь к готовому Linux-бинарнику для
+архитектуры шлюза. Собрать его можно из соседнего проекта:
 
 ```bash
 (cd ../wg-mon && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/wg-mon-linux-amd64 .)
@@ -287,8 +318,8 @@ SQLite встроена в бинарник. Коллектор читает Uni
 PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_tools
 ```
 
-Тег требует режима `wg-admin`, работающего API и обоих локальных артефактов
-(`wg_admin_binary_src`, `wgctl_binary_src`). Оба кандидата проверяются до замены.
+Тег требует режима `wg-admin`, работающего API и обоих артефактов из
+выбранного источника. Оба кандидата проверяются до замены.
 При изменении демона перезапускается только API; обновление одного CLI не требует
 рестарта. VPN, пиры, шаблон клиента и пакеты эта команда не изменяет. Для первой
 установки или изменения зависимостей используйте `make deploy-ru`.

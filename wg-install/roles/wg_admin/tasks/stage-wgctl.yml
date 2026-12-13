@@ -1,11 +1,13 @@
 ---
-- name: Stage wgctl for architecture and CLI check
-  ansible.builtin.copy:
-    src: '{{ wgctl_binary_src }}'
-    dest: /usr/local/bin/wgctl.candidate
-    owner: root
-    group: root
-    mode: '0755'
+- name: Stage wgctl candidate
+  ansible.builtin.import_role:
+    name: wg_release_binary
+  vars:
+    wg_binary_name: wgctl
+    wg_binary_component: wg-admin
+    wg_binary_version: "{{ wg_tools_release_version }}"
+    wg_binary_local_path: "{{ wgctl_binary_src }}"
+    wg_binary_candidate: "/usr/local/bin/wgctl.candidate"
 
 - name: Verify wgctl candidate on the target architecture
   ansible.builtin.command:

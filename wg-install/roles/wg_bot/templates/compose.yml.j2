@@ -1,9 +1,15 @@
 services:
   wg-bot:
+{% if wg_artifact_source | default('local') == 'release' %}
+    image: "ghcr.io/nikkurer/wg-bot:{{ wg_bot_release_version }}"
+{% elif wg_bot_local_image %}
+    image: {{ wg_bot_local_image | to_json }}
+{% else %}
     build:
       context: ./build
       network: host
     image: wg-bot:local
+{% endif %}
     network_mode: host
     restart: unless-stopped
     command: ["python", "-m", "wg_bot", "-c", "/config/config.yaml"]

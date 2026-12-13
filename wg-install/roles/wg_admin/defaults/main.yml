@@ -1,4 +1,5 @@
 ---
+wg_tools_release_version: ''
 wg_admin_binary_src: ''
 wgctl_binary_src: ''
 wgctl_mcat_binary_src: ''

@@ -1,8 +1,4 @@
 ---
-- name: Require a controller-side wgctl artifact
-  ansible.builtin.assert:
-    that: wgctl_binary_src is match('^/')
-
 - name: Stage wgctl for architecture and CLI check
   ansible.builtin.import_tasks: stage-wgctl.yml
 

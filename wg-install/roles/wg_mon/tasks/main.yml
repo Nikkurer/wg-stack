@@ -3,16 +3,17 @@
   ansible.builtin.assert:
     that:
       - (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
-      - wg_mon_binary_src is match('^/')
-    fail_msg: wg-mon requires the wg-admin backend and an absolute controller path to a Linux binary (wg_mon_binary_src).
+    fail_msg: wg-mon requires the wg-admin backend.
 
-- name: Stage collector binary
-  ansible.builtin.copy:
-    src: "{{ wg_mon_binary_src }}"
-    dest: /usr/local/bin/wg-mon.candidate
-    owner: root
-    group: root
-    mode: "0755"
+- name: Stage wg-mon candidate
+  ansible.builtin.import_role:
+    name: wg_release_binary
+  vars:
+    wg_binary_name: wg-mon
+    wg_binary_component: wg-mon
+    wg_binary_version: "{{ wg_mon_release_version }}"
+    wg_binary_local_path: "{{ wg_mon_binary_src }}"
+    wg_binary_candidate: "/usr/local/bin/wg-mon.candidate"
 
 - name: Validate collector executable and CLI on the gateway
   ansible.builtin.command:

@@ -1,15 +1,14 @@
 ---
-- name: Validate managed client ownership and artifact
+- name: Validate managed client ownership
   ansible.builtin.assert:
     that:
       - amneziawg_peer_owner == 'wg-admin'
       - server_role == 'ru' and amneziawg_interface == 'wg-ru-clients' and wg_admin_interface == amneziawg_interface
       - wg_admin_system_config_dir == amneziawg_config_dir + '/config/wg_confs'
-      - wg_admin_binary_src is match('^/')
       - amneziawg_clients | default([]) | length == 0
-    fail_msg: Supply a compatible local Linux binary and explicitly migrate inventory clients before switching owners.
+    fail_msg: Explicitly migrate inventory clients before switching owners.
 
-- name: Stage trusted controller artifact
+- name: Stage the daemon candidate
   ansible.builtin.import_tasks: stage-admin.yml
 
 - name: Install validated binary atomically
@@ -20,9 +19,9 @@
     name: "{{ wg_admin_socket_group }}"
     system: true
 
-- name: Install the optional local client and private issuance template
+- name: Install the client and private issuance template
   ansible.builtin.import_tasks: wgctl.yml
-  when: wgctl_binary_src | length > 0
+  when: wg_artifact_source | default('local') == 'release' or wgctl_binary_src | length > 0
 
 - name: Require existing accounts before granting socket access
   ansible.builtin.getent:

@@ -1,11 +1,13 @@
 ---
-- name: Stage trusted controller artifact
-  ansible.builtin.copy:
-    src: "{{ wg_admin_binary_src }}"
-    dest: "{{ wg_admin_install_path }}.candidate"
-    owner: root
-    group: root
-    mode: '0755'
+- name: Stage wg-admin candidate
+  ansible.builtin.import_role:
+    name: wg_release_binary
+  vars:
+    wg_binary_name: wg-admin
+    wg_binary_component: wg-admin
+    wg_binary_version: "{{ wg_tools_release_version }}"
+    wg_binary_local_path: "{{ wg_admin_binary_src }}"
+    wg_binary_candidate: "{{ wg_admin_install_path }}.candidate"
 
 - name: Check target architecture and required CLI before changing ownership
   ansible.builtin.command:

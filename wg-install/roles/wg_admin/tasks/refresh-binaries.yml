@@ -1,9 +1,8 @@
 ---
-- name: Require a configured RU API and both controller artifacts
+- name: Require a configured RU API
   ansible.builtin.assert:
     that:
       - server_role == 'ru' and (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
-      - wg_admin_binary_src is match('^/') and wgctl_binary_src is match('^/')
 
 - name: Refuse binary-only updates during an unfinished deployment
   ansible.builtin.stat:

@@ -1,0 +1,43 @@
+---
+- name: Validate artifact source
+  ansible.builtin.assert:
+    that:
+      - wg_artifact_source | default('local') in ['local', 'release']
+
+- name: Stage local Linux binary
+  when: wg_artifact_source | default('local') == 'local'
+  block:
+    - name: Require an absolute path on the Ansible controller
+      ansible.builtin.assert:
+        that: wg_binary_local_path is match('^/')
+        fail_msg: "Set an absolute controller path for {{ wg_binary_name }}."
+
+    - name: Copy controller binary to the candidate path
+      ansible.builtin.copy:
+        src: "{{ wg_binary_local_path }}"
+        dest: "{{ wg_binary_candidate }}"
+        owner: root
+        group: root
+        mode: '0755'
+
+- name: Stage a binary from GitHub Releases
+  when: wg_artifact_source | default('local') == 'release'
+  vars:
+    wg_release_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(ansible_facts.architecture, '') }}"
+    wg_release_url: "https://github.com/Nikkurer/wg-stack/releases/download/{{ wg_binary_component }}%2F{{ wg_binary_version }}"
+  block:
+    - name: Require a pinned release version and supported target architecture
+      ansible.builtin.assert:
+        that:
+          - wg_binary_version is match('^v[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z.-]+)?$')
+          - wg_release_arch | length > 0
+        fail_msg: "Set a release version for {{ wg_binary_component }} and use an amd64 or arm64 target."
+
+    - name: Download candidate and verify the release SHA256 checksum
+      ansible.builtin.get_url:
+        url: "{{ wg_release_url }}/{{ wg_binary_name }}-linux-{{ wg_release_arch }}"
+        checksum: "sha256:{{ wg_release_url }}/SHA256SUMS"
+        dest: "{{ wg_binary_candidate }}"
+        owner: root
+        group: root
+        mode: '0755'

@@ -1,4 +1,11 @@
 ---
+- name: Validate bot artifact source
+  ansible.builtin.assert:
+    that:
+      - wg_artifact_source | default('local') in ['local', 'release']
+      - wg_artifact_source | default('local') != 'release' or wg_bot_release_version is match('^v[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z.-]+)?$')
+    fail_msg: "Choose local or release and set wg_bot_release_version for release deployments."
+
 - name: Validate peer ownership
   ansible.builtin.assert:
     that:
@@ -50,14 +57,13 @@
     name: docker-compose-v2
     state: present
 
-- name: Create private bot directories
+- name: Create private bot directory
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: /opt/wg-bot
     state: directory
     owner: root
     group: root
     mode: "0700"
-  loop: [/opt/wg-bot, /opt/wg-bot/build]
 
 - name: Create persistent storage for the container user
   ansible.builtin.file:
@@ -68,6 +74,15 @@
     mode: "0700"
   loop: [/var/lib/wg-bot/state, /var/lib/wg-bot/clients]
 
+- name: Create the bot build directory
+  ansible.builtin.file:
+    path: /opt/wg-bot/build
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: wg_artifact_source | default('local') == 'local' and not wg_bot_local_image
+
 - name: Copy only the required Docker build inputs
   ansible.builtin.copy:
     src: "{{ wg_bot_source }}/{{ item }}"
@@ -75,6 +90,7 @@
     owner: root
     group: root
   loop: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, wg_bot]
+  when: wg_artifact_source | default('local') == 'local' and not wg_bot_local_image
 
 - name: Render the shared AmneziaWG client profile
   ansible.builtin.template:
@@ -128,9 +144,13 @@
   no_log: true
   diff: false
 
-- name: Build and converge the bot container
+- name: Converge the bot container
   ansible.builtin.command:
-    argv: [docker, compose, up, -d, --build, wg-bot]
+    argv: >-
+      {{ ['docker', 'compose', 'up', '-d'] +
+         (['--no-build', '--pull', 'always'] if wg_artifact_source | default('local') == 'release'
+          else (['--no-build', '--pull', 'never'] if wg_bot_local_image else ['--build'])) +
+         ['wg-bot'] }}
     chdir: /opt/wg-bot
   register: wg_bot_compose
   changed_when: (wg_bot_compose.stdout + wg_bot_compose.stderr) is search('Created|Recreated|Started')
