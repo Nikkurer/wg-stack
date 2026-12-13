@@ -1,0 +1,26 @@
+# Example telego settings for inventory/group_vars/<host>.yml
+
+telego_enabled: true
+
+telego_mask_host: www.google.com
+telego_bind_port: 443
+
+# Only user names — secrets and Telegram links are generated on first deploy.
+telego_users:
+  - alice
+  - bob
+
+# FQDN for Telegram proxy links (defaults to ansible_host from inventory).
+# telego_proxy_fqdn: wgrutest.example.com
+
+# Optional: override auto-generated secret for a user
+# telego_secrets:
+#   alice: "0123456789abcdef0123456789abcdef"
+
+# Optional limits
+# telego_max_connections_per_ip: 100
+# telego_max_ips_per_user: 3
+
+# Optional Prometheus metrics on localhost
+# telego_metrics_enabled: true
+# telego_metrics_bind: "127.0.0.1:9090"

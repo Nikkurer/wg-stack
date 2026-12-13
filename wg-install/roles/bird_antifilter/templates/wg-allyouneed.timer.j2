@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic antifilter allyouneed fallback update
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

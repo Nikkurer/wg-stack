@@ -1,0 +1,6 @@
+[Unit]
+Description=Update RU geo IP zones for BIRD
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wg-update-ru-zone.sh

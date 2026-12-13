@@ -1,0 +1,18 @@
+# Managed by Ansible — domain-based RU routing for wg-ru-clients
+
+no-resolv
+bind-interfaces
+interface=wg-ru-clients
+listen-address={{ domain_ru_dns_address }}
+except-interface=lo
+
+{% for server in domain_ru_upstream_dns %}
+server={{ server }}
+{% endfor %}
+{% for server in domain_ru_upstream_dns6 %}
+server={{ server }}
+{% endfor %}
+
+{% for tld in domain_ru_tlds %}
+ipset=/.{{ tld }}/{{ domain_ru_ipset4 }},{{ domain_ru_ipset6 }}
+{% endfor %}

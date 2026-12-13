@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IPSET4="{{ domain_ru_ipset4 }}"
+RT_TABLE="{{ wg_vpn_table_name }}"
+CLIENT_SRC="{{ domain_ru_client_route_src }}"
+WAN_IF="{{ public_interface }}"
+ROUTE_METRIC="{{ domain_ru_route_metric }}"
+IPSET_TIMEOUT="{{ domain_ru_ipset_timeout }}"
+POLL_INTERVAL="{{ domain_ru_poll_interval }}"
+
+WAN_GW4=""
+declare -A TRACKED4=()
+
+detect_gw4() {
+  WAN_GW4="$(ip -4 route show default dev "${WAN_IF}" | awk 'NR==1 {print $3}')"
+  if [[ -z "${WAN_GW4}" ]]; then
+    WAN_GW4="$(ip -4 route show default | awk 'NR==1 {print $3}')"
+  fi
+}
+
+ensure_ipsets() {
+  ipset create "${IPSET4}" hash:ip family inet hashsize 4096 maxelem 65536 timeout "${IPSET_TIMEOUT}" -exist
+  ipset create "{{ domain_ru_ipset6 }}" hash:ip family inet6 hashsize 4096 maxelem 65536 timeout "${IPSET_TIMEOUT}" -exist
+}
+
+route_is_direct_ru_v4() {
+  local ip="$1"
+  local out
+  out="$(ip -4 route get "${ip}" from "${CLIENT_SRC}" iif wg-ru-clients 2>/dev/null || true)"
+  [[ "${out}" == *"dev ${WAN_IF}"* ]]
+}
+
+route_is_antifilter_v4() {
+  local ip="$1"
+  local line
+
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    echo "${line}" | grep -q "dev wg-ru-eu" || continue
+    echo "${line}" | grep -qE '^default|0\.0\.0\.0/0' && continue
+    return 0
+  done < <(ip -4 route show table "${RT_TABLE}" match "${ip}" 2>/dev/null)
+
+  return 1
+}
+
+add_route_v4() {
+  local ip="$1"
+
+  detect_gw4
+  [[ -n "${WAN_GW4}" ]] || return 0
+
+  if route_is_direct_ru_v4 "${ip}"; then
+    return 0
+  fi
+  if route_is_antifilter_v4 "${ip}"; then
+    return 0
+  fi
+
+  local out
+  out="$(ip -4 route get "${ip}" from "${CLIENT_SRC}" iif wg-ru-clients 2>/dev/null || true)"
+  if [[ "${out}" == *"dev wg-ru-eu"* ]]; then
+    ip -4 route replace "${ip}/32" via "${WAN_GW4}" dev "${WAN_IF}" \
+      table "${RT_TABLE}" metric "${ROUTE_METRIC}" protocol static
+  fi
+}
+
+del_route_v4() {
+  local ip="$1"
+  local line
+
+  line="$(ip -4 route show table "${RT_TABLE}" "${ip}/32" 2>/dev/null | head -1 || true)"
+  [[ -n "${line}" ]] || return 0
+  echo "${line}" | grep -q "dev ${WAN_IF}" || return 0
+  echo "${line}" | grep -q "metric ${ROUTE_METRIC}" || return 0
+  ip -4 route del "${ip}/32" table "${RT_TABLE}" 2>/dev/null || true
+}
+
+list_ipset4() {
+  ipset -q list "${IPSET4}" 2>/dev/null | awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {print $1}'
+}
+
+sync_ipset4_routes() {
+  local ip
+  declare -A current=()
+
+  while read -r ip; do
+    [[ -n "${ip}" ]] || continue
+    current["${ip}"]=1
+    add_route_v4 "${ip}"
+    TRACKED4["${ip}"]=1
+  done < <(list_ipset4)
+
+  for ip in "${!TRACKED4[@]}"; do
+    if [[ -z "${current[${ip}]:-}" ]]; then
+      del_route_v4 "${ip}"
+      unset 'TRACKED4[$ip]'
+    fi
+  done
+}
+
+main() {
+  ensure_ipsets
+  while true; do
+    sync_ipset4_routes
+    sleep "${POLL_INTERVAL}"
+  done
+}
+
+main "$@"

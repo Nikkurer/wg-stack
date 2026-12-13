@@ -1,0 +1,55 @@
+---
+- name: Validate AmneziaWG settings
+  ansible.builtin.assert:
+    that:
+      - amneziawg_image is string
+      - amneziawg_image is search('3\.1\.20260812$')
+      - amneziawg_network_mode == 'host'
+      - amneziawg_s1 | int == amneziawg_s2 | int
+      - amneziawg_s2 | int == amneziawg_s3 | int
+      - amneziawg_s3 | int == amneziawg_s4 | int
+      - amneziawg_mtu | int >= 1280
+      - not (amneziawg_use_dns | bool)
+    fail_msg: "Invalid AmneziaWG settings"
+
+- name: Install Docker
+  ansible.builtin.apt:
+    name: docker.io
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Create AmneziaWG root directory
+  ansible.builtin.file:
+    path: "{{ amneziawg_root_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Pull AmneziaWG image
+  ansible.builtin.command: docker pull "{{ amneziawg_image }}"
+  register: amneziawg_pull
+  changed_when: amneziawg_pull.stdout is search('Downloaded newer image|Pull complete', ignorecase=True)
+
+- name: Configure forwarding for AmneziaWG
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-amneziawg.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      net.ipv4.ip_forward = 1
+      net.ipv4.conf.all.src_valid_mark = 1
+      net.ipv6.conf.all.forwarding = 0
+  register: amneziawg_sysctl
+
+- name: Apply AmneziaWG sysctl settings
+  ansible.builtin.command: sysctl --system
+  changed_when: amneziawg_sysctl.changed

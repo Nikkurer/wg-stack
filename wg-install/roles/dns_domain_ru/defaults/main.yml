@@ -1,0 +1,31 @@
+---
+domain_ru_enabled: true
+
+domain_ru_tlds:
+  - ru
+  - su
+  - xn--p1ai
+
+domain_ru_upstream_dns:
+  - 8.8.8.8
+  - 1.1.1.1
+
+domain_ru_upstream_dns6:
+  - 2001:4860:4860::8888
+  - 2606:4700:4700::1111
+
+domain_ru_dns_address: "10.245.80.1"
+domain_ru_client_route_src: "10.245.80.10"
+
+domain_ru_ipset4: domain_ru4
+domain_ru_ipset6: domain_ru6
+domain_ru_ipset_timeout: 3600
+
+domain_ru_route_metric: 45
+domain_ru_poll_interval: 2
+domain_ru_verify_domain: "nic.ru"
+domain_ru_verify_foreign_domain: "2ip.ru"
+domain_ru_verify_test_ip: "203.0.113.50"
+
+# Optional future external list (unused until set)
+domain_ru_tld_url: ""

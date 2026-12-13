@@ -1,0 +1,31 @@
+server_role: ru
+public_ipv4: "x.x.x.x"
+public_interface: eth0
+ssh_port: 22
+
+bgp_local_as: 65001
+bgp_router_id: "x.x.x.x"
+
+antifilter_communities:
+  - "65432:100"
+  - "65432:200"
+
+# Set after generating vault keys: wg pubkey < vault_wg_eu_ru_private_key
+wg_eu_ru_public_key: "EU_RU_PUBLIC_KEY_HERE"
+wg_eu_public_ipv4: "y.y.y.y"
+
+domain_ru_enabled: true
+
+# WireGuard client management (see docs/examples/wg-admin.yml.example)
+amneziawg_peer_owner: ansible
+wg_admin_group_members:
+  - deploy
+domain_ru_tlds:
+  - ru
+  - su
+  - xn--p1ai
+domain_ru_upstream_dns:
+  - 8.8.8.8
+  - 1.1.1.1
+domain_ru_upstream_dns6:
+  - 2001:4860:4860::8888

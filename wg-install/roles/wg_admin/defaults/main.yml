@@ -1,0 +1,25 @@
+---
+wg_admin_binary_src: ''
+wgctl_binary_src: ''
+wgctl_mcat_binary_src: ''
+wg_admin_install_path: /usr/local/bin/wg-admin
+wg_admin_interface: wg-ru-clients
+wg_admin_config_dir: /etc/wireguard/wg-admin
+wg_admin_system_config_dir: "{{ amneziawg_config_dir }}/config/wg_confs"
+wg_admin_socket: /run/wg-admin/wg-admin.sock
+wg_admin_socket_group: wg-admin
+wg_admin_allowed_uids: ''
+wg_admin_group_members: []
+wg_admin_ip_pool: "{{ wg_client_ipv4_prefix }}"
+wg_admin_ip_exclude: ''
+wg_admin_backup_retain: 20
+wg_admin_systemd_unit: wg-admin.service
+wg_admin_cli_args:
+  - -backend
+  - amneziawg-docker
+  - -interface
+  - wg-ru-clients
+  - -config-dir
+  - "{{ wg_admin_config_dir }}"
+  - -system-config-dir
+  - "{{ wg_admin_system_config_dir }}"

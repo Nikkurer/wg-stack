@@ -1,0 +1,138 @@
+---
+- name: Validate managed client ownership and artifact
+  ansible.builtin.assert:
+    that:
+      - amneziawg_peer_owner == 'wg-admin'
+      - server_role == 'ru' and amneziawg_interface == 'wg-ru-clients' and wg_admin_interface == amneziawg_interface
+      - wg_admin_system_config_dir == amneziawg_config_dir + '/config/wg_confs'
+      - wg_admin_binary_src is match('^/')
+      - amneziawg_clients | default([]) | length == 0
+    fail_msg: Supply a compatible local Linux binary and explicitly migrate inventory clients before switching owners.
+
+- name: Stage trusted controller artifact
+  ansible.builtin.import_tasks: stage-admin.yml
+
+- name: Install validated binary atomically
+  ansible.builtin.import_tasks: activate-admin.yml
+
+- name: Create API group
+  ansible.builtin.group:
+    name: "{{ wg_admin_socket_group }}"
+    system: true
+
+- name: Install the optional local client and private issuance template
+  ansible.builtin.import_tasks: wgctl.yml
+  when: wgctl_binary_src | length > 0
+
+- name: Require existing accounts before granting socket access
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+  loop: "{{ wg_admin_group_members }}"
+
+- name: Append existing API users to the socket group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: "{{ wg_admin_socket_group }}"
+    append: true
+  loop: "{{ wg_admin_group_members }}"
+
+- name: Resolve API user IDs
+  ansible.builtin.command:
+    argv: [id, -u, '{{ item }}']
+  register: wg_admin_members
+  loop: "{{ wg_admin_group_members }}"
+  changed_when: false
+
+- name: Resolve API ACL
+  ansible.builtin.set_fact:
+    wg_admin_allowed_uids_resolved: "{{ wg_admin_allowed_uids or (wg_admin_members.results | map(attribute='stdout') | join(',')) }}"
+
+- name: Prepare private state directory
+  ansible.builtin.file:
+    path: "{{ wg_admin_config_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  loop: ['', interfaces, peers, backups, metadata]
+
+- name: Stage the canonical AWG client configuration without inventory peers
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.template', role_path + '/../amneziawg_common/templates/wg-ru-clients.base.conf.j2') }}"
+    dest: "{{ wg_admin_config_dir }}/interfaces/.desired-base"
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: Check durable ownership, state location, pending restart and config files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ amneziawg_config_dir }}/.wg-admin-owner"
+    - "{{ wg_admin_config_dir }}/.render-pending"
+    - "{{ wg_admin_config_dir }}/interfaces/.desired-base"
+    - "{{ wg_admin_config_dir }}/interfaces/wg-ru-clients.base.conf"
+    - "{{ wg_admin_system_config_dir }}/wg-ru-clients.conf"
+  register: wg_admin_files
+  no_log: true
+
+- name: Prevent accidental switch to an empty state directory
+  ansible.builtin.assert:
+    that: not wg_admin_files.results[0].stat.exists or wg_admin_files.results[0].stat.checksum == (wg_admin_config_dir | hash('sha1'))
+
+- name: Determine whether offline render and container restart are required
+  ansible.builtin.set_fact:
+    wg_admin_render_needed: >-
+      {{ not wg_admin_files.results[0].stat.exists or wg_admin_files.results[1].stat.exists
+         or wg_admin_files.results[2].stat.checksum != wg_admin_files.results[3].stat.checksum | default('')
+         or not wg_admin_files.results[4].stat.exists or amneziawg_env_result.changed
+         or amneziawg_start_result.changed or amneziawg_unit_result.changed }}
+
+- name: Install daemon unit
+  ansible.builtin.template:
+    src: wg-admin.service.j2
+    dest: "/etc/systemd/system/{{ wg_admin_systemd_unit }}"
+    mode: '0644'
+  register: wg_admin_unit
+
+- name: Reload service definitions and serialize offline changes with API writes
+  ansible.builtin.systemd:
+    name: "{{ wg_admin_systemd_unit }}"
+    daemon_reload: true
+    state: stopped
+  when: wg_admin_render_needed or wg_admin_unit.changed or wg_admin_binary.changed
+
+- name: Safely prepare final configuration
+  when: wg_admin_render_needed
+  block:
+    - name: Persist incomplete activation across a failed deploy
+      ansible.builtin.copy:
+        content: 'pending'
+        dest: "{{ wg_admin_config_dir }}/.render-pending"
+        mode: '0600'
+
+    - name: Refuse to discard live-only or changed peer settings
+      ansible.builtin.script: "check-live.py {{ (wg_admin_system_config_dir + '/wg-ru-clients.conf') | quote }}"
+      args:
+        executable: /usr/bin/python3
+      changed_when: false
+
+    - name: Record ownership before changing the base
+      ansible.builtin.copy:
+        content: "{{ wg_admin_config_dir }}"
+        dest: "{{ amneziawg_config_dir }}/.wg-admin-owner"
+        mode: '0600'
+
+    - name: Install desired base while daemon is stopped
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ wg_admin_config_dir }}/interfaces/.desired-base"
+        dest: "{{ wg_admin_config_dir }}/interfaces/wg-ru-clients.base.conf"
+        mode: '0600'
+      diff: false
+
+    - name: Render final from base and storage (refuses unknown disk peers)
+      ansible.builtin.command:
+        argv: "{{ [wg_admin_install_path] + wg_admin_cli_args + ['-render-only'] }}"
+      no_log: true

@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Ansible live inventory (track only *.yml.example templates)
+inventory/**/*.yml
+inventory/*.yml
+!inventory/**/*.yml.example
+!inventory/*.yml.example
+*.retry
+.ansible/
+vault.pw
+
+# WireGuard client configs with private keys
+roles/wireguard_client/files/wg-clients/*.conf
+!roles/wireguard_client/files/wg-clients/.gitkeep

@@ -1,0 +1,14 @@
+# Example: save bot output as roles/wireguard_client/files/wg-clients/tgru.conf
+# Interface name = filename without .conf (wg-quick@tgru)
+
+[Interface]
+PrivateKey = CLIENT_PRIVATE_KEY_HERE
+Address = 10.245.80.50/32, fd66:66::50/128
+DNS = 10.245.80.1
+MTU = 1420
+
+[Peer]
+PublicKey = RU_WG_RU_CLIENTS_PUBLIC_KEY
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = wgrutest.example.com:443
+PersistentKeepalive = 25

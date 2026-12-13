@@ -1,0 +1,23 @@
+[Unit]
+Description=WireGuard admin API ({{ ansible_facts['hostname'] }} / {{ wg_admin_interface }})
+After=network-online.target amneziawg-{{ wg_admin_interface }}.service
+Wants=network-online.target
+ConditionPathExists=!{{ wg_admin_config_dir }}/.render-pending
+
+[Service]
+Type=simple
+User=root
+Group={{ wg_admin_socket_group }}
+ExecStart={{ wg_admin_install_path }} {{ wg_admin_cli_args | map('quote') | join(' ') }} -socket {{ wg_admin_socket }} -socket-group {{ wg_admin_socket_group }} -backup-retain {{ wg_admin_backup_retain }} -reconcile-on-start=true -reconcile-source storage{% if wg_admin_ip_pool %} -ip-pool {{ wg_admin_ip_pool }}{% endif %}{% if wg_admin_ip_exclude %} -ip-exclude {{ wg_admin_ip_exclude }}{% endif %}{% if wg_admin_allowed_uids_resolved %} -allowed-uids {{ wg_admin_allowed_uids_resolved }}{% endif %}
+
+RuntimeDirectory=wg-admin
+RuntimeDirectoryMode=0750
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ wg_admin_config_dir }} {{ wg_admin_system_config_dir }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

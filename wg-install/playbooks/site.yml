@@ -1,0 +1,54 @@
+---
+- name: Configure EU exit node
+  hosts: eu
+  gather_facts: true
+  roles:
+    - role: amneziawg_common
+      tags: [amneziawg, common]
+    - role: amneziawg_eu
+      tags: [amneziawg, amneziawg_eu]
+    - role: nftables
+      tags: [nftables]
+
+- name: Configure RU entry node
+  hosts: ru
+  gather_facts: true
+  tasks:
+    - name: Update the installed wg-admin and wgctl binaries only
+      ansible.builtin.import_role:
+        name: wg_admin
+        tasks_from: refresh-binaries
+      tags: [never, wg_tools]
+    - name: Update the optional traffic collector after the API
+      ansible.builtin.import_role:
+        name: wg_mon
+      when: wg_mon_enabled | default(false) | bool
+      tags: [never, wg_tools]
+  roles:
+    - role: amneziawg_common
+      tags: [amneziawg, common]
+    - role: amneziawg_clients
+      when: (amneziawg_peer_owner | default('ansible')) == 'ansible'
+      tags: [amneziawg, amneziawg_clients, amneziawg_ru]
+    - role: amneziawg_ru
+      tags: [amneziawg, amneziawg_ru]
+    - role: nftables
+      tags: [nftables]
+    - role: bird_antifilter
+      tags: [bird, bird_antifilter]
+    - role: dns_domain_ru
+      tags: [dns, domain_ru]
+    - role: wg_mon
+      when: wg_mon_enabled | default(false) | bool
+      tags: [wg_mon]
+    - role: wg_bot
+      when: wg_bot_enabled | default(false) | bool
+      tags: [wg_bot]
+
+- name: Configure telego MTProto proxy
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: telego
+      when: telego_enabled | default(false) | bool
+      tags: [telego]

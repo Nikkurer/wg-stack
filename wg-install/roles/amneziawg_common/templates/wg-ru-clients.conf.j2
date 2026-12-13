@@ -1,0 +1,7 @@
+{% include 'wg-ru-clients.base.conf.j2' %}
+{% for client in amneziawg_clients_effective | default([]) %}
+
+[Peer]
+PublicKey = {{ client.public_key }}
+AllowedIPs = {{ client.address }}
+{% endfor %}

@@ -1,0 +1,27 @@
+---
+- name: Reload BIRD configuration
+  ansible.builtin.command: birdc configure
+  changed_when: true
+
+- name: Refresh domain route overrides after BIRD reload
+  ansible.builtin.systemd:
+    name: wg-domain-routes.service
+    state: restarted
+  when: domain_ru_enabled | default(false) | bool
+  listen: Reload BIRD configuration
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart systemd-networkd
+  ansible.builtin.systemd:
+    name: systemd-networkd.service
+    state: restarted
+  listen: Apply networkd policy routing configuration
+
+- name: Restore VPN rules after restarting systemd-networkd
+  ansible.builtin.systemd:
+    name: wg-policy-routing.service
+    state: restarted
+  listen: Apply networkd policy routing configuration

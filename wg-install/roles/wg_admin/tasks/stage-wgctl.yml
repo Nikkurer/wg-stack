@@ -1,0 +1,15 @@
+---
+- name: Stage wgctl for architecture and CLI check
+  ansible.builtin.copy:
+    src: '{{ wgctl_binary_src }}'
+    dest: /usr/local/bin/wgctl.candidate
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Verify wgctl candidate on the target architecture
+  ansible.builtin.command:
+    argv: [/usr/local/bin/wgctl.candidate, help]
+  register: wgctl_help
+  changed_when: false
+  failed_when: wgctl_help.rc != 0 or '--no-archive' not in wgctl_help.stdout

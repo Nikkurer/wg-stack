@@ -1,0 +1,21 @@
+---
+- name: Wait for the actual AWG interface before enabling API mutations
+  ansible.builtin.command:
+    argv: [docker, exec, amneziawg-wg-ru-clients, awg, show, wg-ru-clients, listen-port]
+  register: wg_admin_ready
+  until: wg_admin_ready.rc == 0 and wg_admin_ready.stdout | trim == wg_client_port | string
+  retries: 20
+  delay: 1
+  changed_when: false
+
+- name: Clear pending activation after successful interface start
+  ansible.builtin.file:
+    path: "{{ wg_admin_config_dir }}/.render-pending"
+    state: absent
+
+- name: Enable API after configuration and runtime are ready
+  ansible.builtin.systemd:
+    name: "{{ wg_admin_systemd_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true

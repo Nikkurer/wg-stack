@@ -1,0 +1,2 @@
+wg_tunnel_eu_ipv4: "10.245.81.2/30"
+wg_tunnel_eu_ipv6: "fd66:67::2/64"

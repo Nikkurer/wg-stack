@@ -1,0 +1,27 @@
+---
+- name: Install ethtool
+  ansible.builtin.apt:
+    name: ethtool
+    state: present
+
+- name: Install persistent UDP segmentation setting
+  ansible.builtin.template:
+    src: amneziawg-udp-segmentation.service.j2
+    dest: /etc/systemd/system/amneziawg-udp-segmentation.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: amneziawg_udp_segmentation_unit
+
+- name: Read UDP segmentation state on the public interface
+  ansible.builtin.command:
+    argv: [/usr/sbin/ethtool, -k, "{{ public_interface }}"]
+  register: amneziawg_uplink_features
+  changed_when: false
+
+- name: Disable UDP segmentation now and at boot
+  ansible.builtin.systemd:
+    name: amneziawg-udp-segmentation.service
+    daemon_reload: "{{ amneziawg_udp_segmentation_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if amneziawg_udp_segmentation_unit.changed or (amneziawg_uplink_features.stdout | default('') is search('(?m)^tx-udp-segmentation: on\\b')) else 'started' }}"

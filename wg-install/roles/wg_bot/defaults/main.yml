@@ -1,0 +1,5 @@
+---
+wg_bot_enabled: false
+wg_bot_source: "{{ playbook_dir }}/../../wg-bot"
+wg_bot_allowed_users: []
+wg_bot_telegram_token: "{{ vault_wg_bot_telegram_token | default('') }}"

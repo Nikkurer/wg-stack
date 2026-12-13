@@ -1,0 +1,20 @@
+# Example wg-admin settings for inventory/group_vars/ru.yml
+
+amneziawg_peer_owner: wg-admin
+wg_admin_binary_src: /absolute/controller/path/wg-admin-linux-amd64
+# Optional: install local CLI/TUI, qrencode and group-readable client template
+# wgctl_binary_src: /absolute/controller/path/wgctl-linux-amd64
+# Required for screen output: preinstall mcat on RU or supply its Linux binary here.
+# wgctl_mcat_binary_src: /absolute/controller/path/mcat
+wg_admin_config_dir: /etc/wireguard/wg-admin
+
+wg_admin_interface: wg-ru-clients
+wg_admin_ip_pool: "10.245.80.0/24"
+# wg_admin_ip_exclude: "10.245.80.5"
+
+wg_admin_socket_group: wg-admin
+wg_admin_group_members:
+  - tomatos
+
+# Mutating API UIDs; empty = derive from wg_admin_group_members
+# wg_admin_allowed_uids: "1001"

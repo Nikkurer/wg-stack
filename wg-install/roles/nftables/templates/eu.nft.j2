@@ -1,0 +1,50 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible — WireGuard EU exit node
+
+flush ruleset
+
+define WAN = "{{ public_interface }}"
+define RU_IP = {{ hostvars[groups['ru'] | first]['public_ipv4'] }}
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    iif "lo" accept
+    ip protocol icmp accept
+    ip6 nexthdr icmpv6 accept
+    tcp dport {{ ssh_port }} accept
+    udp dport {{ wg_tunnel_port }} ip saddr $RU_IP accept
+{% if telego_enabled | default(false) | bool and telego_open_firewall | default(true) | bool %}
+    tcp dport {{ telego_bind_port }} accept
+{% endif %}
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+
+    ct state established,related accept
+    iifname "wg-eu-ru" oifname $WAN accept
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+
+    oifname $WAN ip saddr {{ wg_client_ipv4_prefix }} masquerade
+  }
+}
+
+table ip6 nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+
+    oifname $WAN ip6 saddr {{ wg_client_ipv6_prefix }} masquerade
+  }
+}

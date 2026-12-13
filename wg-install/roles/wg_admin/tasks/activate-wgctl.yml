@@ -1,0 +1,9 @@
+---
+- name: Activate wgctl
+  ansible.builtin.copy:
+    remote_src: true
+    src: /usr/local/bin/wgctl.candidate
+    dest: /usr/local/bin/wgctl
+    owner: root
+    group: root
+    mode: '0755'

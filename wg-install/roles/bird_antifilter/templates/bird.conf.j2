@@ -1,0 +1,120 @@
+# Managed by Ansible — WireGuard RU routing
+
+router id {{ bgp_router_id }};
+
+define TUNNEL_GW4 = {{ wg_tunnel_gw4 }};
+define TUNNEL_GW6 = {{ wg_tunnel_gw6 }};
+
+ipv4 table vpn4;
+ipv6 table vpn6;
+
+protocol device {}
+
+protocol direct direct4 {
+  ipv4;
+}
+
+protocol direct direct6 {
+  ipv6;
+}
+
+protocol kernel kernel4_main {
+  ipv4 {
+    export all;
+    import none;
+  };
+}
+
+protocol kernel kernel6_main {
+  ipv6 {
+    export all;
+    import none;
+  };
+}
+
+protocol kernel kernel4_vpn {
+  kernel table {{ wg_vpn_table_id }};
+  ipv4 {
+    table vpn4;
+    export all;
+    import none;
+  };
+}
+
+protocol kernel kernel6_vpn {
+  kernel table {{ wg_vpn_table_id }};
+  ipv6 {
+    table vpn6;
+    export all;
+    import none;
+  };
+}
+
+protocol static ru_ipv4 {
+  ipv4;
+  include "{{ wg_state_dir }}/ru.bird4";
+}
+
+protocol static ru_ipv4_vpn {
+  ipv4 {
+    table vpn4;
+  };
+  include "{{ wg_state_dir }}/ru-vpn.bird4";
+}
+
+protocol static ru_ipv6 {
+  ipv6 {
+    table vpn6;
+  };
+  include "{{ wg_state_dir }}/ru-ipv6.bird6";
+}
+
+protocol static peer_ipv4 {
+  ipv4;
+  include "{{ wg_state_dir }}/peer.bird4";
+}
+
+protocol static tunnel_default4 {
+  ipv4 {
+    table vpn4;
+  };
+  route 0.0.0.0/0 via TUNNEL_GW4;
+}
+
+protocol static tunnel_default6 {
+  ipv6 {
+    table vpn6;
+  };
+  route ::/0 via TUNNEL_GW6;
+}
+
+filter bgp_import {
+  if net = 0.0.0.0/0 then reject;
+{% for community in antifilter_communities %}
+{% set parts = community.split(':') %}
+  if bgp_community ~ [ ({{ parts[0] }}, {{ parts[1] }}) ] then {
+    gw = TUNNEL_GW4;
+    accept;
+  }
+{% endfor %}
+  reject;
+}
+
+protocol bgp antifilter {
+  local as {{ bgp_local_as }};
+  neighbor {{ antifilter_peer_ip }} as {{ antifilter_peer_as }};
+  multihop;
+  hold time {{ antifilter_hold_time }};
+  ipv4 {
+    table vpn4;
+    import filter bgp_import;
+    export none;
+  };
+}
+
+protocol static antifilter_fallback {
+  ipv4 {
+    table vpn4;
+  };
+  include "{{ wg_state_dir }}/allyouneed.bird4";
+}

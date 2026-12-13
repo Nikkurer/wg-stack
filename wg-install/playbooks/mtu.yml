@@ -1,0 +1,114 @@
+---
+- name: Probe the inter-server AmneziaWG tunnel in both directions
+  hosts: ru:eu
+  strategy: linear
+  any_errors_fatal: true
+  gather_facts: false
+  become: false
+  vars:
+    mtu_min: 1280
+    mtu_max: 1448
+    mtu_rollback_unit: "vpn-mtu-rollback-{{ mtu_tunnel_interface }}"
+    mtu_tunnel_interface: "{{ 'wg-ru-eu' if 'ru' in group_names else 'wg-eu-ru' }}"
+    mtu_tunnel_peer: >-
+      {{ (wg_tunnel_eu_ipv4 | default('10.245.81.2/30') if 'ru' in group_names
+          else wg_tunnel_ru_ipv4 | default('10.245.81.1/30')).split('/')[0] }}
+  tasks:
+    - name: Require both tunnel endpoints and a valid IPv4 MTU range
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 2
+          - ansible_play_hosts_all | intersect(groups.get('ru', [])) | length == 1
+          - ansible_play_hosts_all | intersect(groups.get('eu', [])) | length == 1
+          - mtu_min | string is match('^[0-9]+$')
+          - mtu_max | string is match('^[0-9]+$')
+          - mtu_min | int >= 576
+          - mtu_max | int <= 65535
+          - mtu_min | int <= mtu_max | int
+
+    - name: Read current tunnel MTU
+      ansible.builtin.command:
+        argv: [cat, "/sys/class/net/{{ mtu_tunnel_interface }}/mtu"]
+      register: mtu_original
+      changed_when: false
+
+    - name: Search with both tunnel endpoints ready
+      block:
+        - name: Arm a rollback independent of SSH before changing MTU
+          become: true
+          ansible.builtin.command:
+            argv:
+              - systemd-run
+              - "--unit={{ mtu_rollback_unit }}"
+              - --on-active=20min
+              - /usr/sbin/ip
+              - link
+              - set
+              - dev
+              - "{{ mtu_tunnel_interface }}"
+              - mtu
+              - "{{ mtu_original.stdout | trim }}"
+          register: mtu_rollback
+          when: mtu_original.stdout | int < mtu_max | int
+
+        - name: Temporarily raise the tunnel MTU
+          become: true
+          ansible.builtin.command:
+            argv: [ip, link, set, dev, "{{ mtu_tunnel_interface }}", mtu, "{{ mtu_max | int }}"]
+          when: mtu_rollback is changed
+
+        - name: Search for the largest responsive IPv4 packet
+          ansible.builtin.script:
+            cmd: >-
+              ../scripts/check-vpn-mtu.py {{ mtu_tunnel_peer | quote }}
+              --interface {{ mtu_tunnel_interface | quote }}
+              --min {{ mtu_min | int }} --max {{ mtu_max | int }}
+            executable: python3
+          register: mtu_probe
+          changed_when: false
+          failed_when: mtu_probe.rc not in [0, 1]
+
+        - name: Report each direction
+          ansible.builtin.debug:
+            var: mtu_probe.stdout_lines
+
+        - name: Require a stable result in both directions
+          ansible.builtin.assert:
+            that: mtu_probe.rc == 0
+
+        - name: Save the confirmed MTU for this direction
+          ansible.builtin.set_fact:
+            mtu_confirmed: "{{ (mtu_probe.stdout_lines | select('match', '^MTU_RESULT=[0-9]+$') | first).split('=')[1] | int }}"
+
+        - name: Confirm the common MTU from each endpoint
+          ansible.builtin.script:
+            cmd: >-
+              ../scripts/check-vpn-mtu.py {{ mtu_tunnel_peer | quote }}
+              --interface {{ mtu_tunnel_interface | quote }}
+              --min {{ mtu_common | int }} --max {{ mtu_common | int }}
+            executable: python3
+          register: mtu_confirmation
+          changed_when: false
+          vars:
+            mtu_common: "{{ ansible_play_hosts_all | map('extract', hostvars, 'mtu_confirmed') | map('int') | min }}"
+
+        - name: Report the common confirmed packet size
+          ansible.builtin.debug:
+            msg: "Confirmed in both directions: {{ 'at least ' if mtu_common | int == mtu_max | int else '' }}{{ mtu_common }} bytes"
+          run_once: true
+          vars:
+            mtu_common: "{{ ansible_play_hosts_all | map('extract', hostvars, 'mtu_confirmed') | map('int') | min }}"
+      always:
+        - name: Restore original MTU
+          become: true
+          ansible.builtin.command:
+            argv: [ip, link, set, dev, "{{ mtu_tunnel_interface }}", mtu, "{{ mtu_original.stdout | trim }}"]
+          register: mtu_restored
+          when: mtu_rollback is defined and mtu_rollback is changed
+
+        - name: Disarm the fallback after successful restoration
+          become: true
+          ansible.builtin.systemd:
+            name: "{{ mtu_rollback_unit }}.timer"
+            state: stopped
+          when: mtu_restored is defined and mtu_restored is changed and mtu_restored is succeeded

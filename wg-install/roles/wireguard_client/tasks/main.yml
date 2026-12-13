@@ -1,0 +1,81 @@
+---
+- name: Validate wireguard client settings
+  ansible.builtin.assert:
+    that:
+      - wg_client_interface | length > 0
+      - wg_client_config_file | length > 0
+    fail_msg: "wireguard_client requires wg_client_interface and wg_client_config_file"
+
+- name: Check wireguard client config exists
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/wg-clients/{{ wg_client_config_file }}"
+  register: wg_client_config_stat
+
+- name: Validate wireguard client config file
+  ansible.builtin.assert:
+    that:
+      - wg_client_config_stat.stat.exists
+    fail_msg: >-
+      Config not found: roles/wireguard_client/files/wg-clients/{{ wg_client_config_file }}
+      (save the config from the bot there before deploy)
+
+- name: Install WireGuard packages
+  ansible.builtin.apt:
+    name:
+      - wireguard
+      - wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure WireGuard config directory exists
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy wireguard client config
+  ansible.builtin.copy:
+    src: "wg-clients/{{ wg_client_config_file }}"
+    dest: "/etc/wireguard/{{ wg_client_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wireguard client
+  no_log: true
+
+- name: Enable wireguard client systemd unit
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wg_client_interface }}.service"
+    enabled: true
+    daemon_reload: true
+
+- name: Reset failed wireguard client systemd unit
+  ansible.builtin.command: systemctl reset-failed wg-quick@{{ wg_client_interface }}.service
+  changed_when: false
+  failed_when: false
+
+- name: Start wireguard client interface
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wg_client_interface }}.service"
+    state: started
+  register: wg_client_start
+  ignore_errors: true
+
+- name: Stop stale wireguard client interface after failed start
+  ansible.builtin.command: wg-quick down {{ wg_client_interface }}
+  changed_when: false
+  failed_when: false
+  when: wg_client_start is failed
+
+- name: Retry wireguard client interface start after cleanup
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wg_client_interface }}.service"
+    state: started
+  when: wg_client_start is failed
+
+- name: Verify wireguard client interface is active
+  ansible.builtin.command: systemctl is-active wg-quick@{{ wg_client_interface }}.service
+  changed_when: false

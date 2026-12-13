@@ -1,0 +1,39 @@
+# Managed by Ansible — telEgo MTProto proxy
+# https://github.com/Scratch-net/telego
+
+[general]
+bind-to = "{{ telego_bind_address }}:{{ telego_bind_port }}"
+log-level = "{{ telego_log_level }}"
+{% if telego_proxy_protocol | bool %}
+proxy-protocol = true
+{% endif %}
+{% if telego_max_connections_per_ip | int > 0 %}
+max-connections-per-ip = {{ telego_max_connections_per_ip }}
+{% endif %}
+{% if telego_max_ips_per_user | int > 0 %}
+max-ips-per-user = {{ telego_max_ips_per_user }}
+ip-block-timeout = "{{ telego_ip_block_timeout }}"
+{% endif %}
+handshake-timeout = "{{ telego_handshake_timeout }}"
+
+[secrets]
+{% for name, secret in telego_secrets_effective.items() %}
+{{ name }} = "{{ secret | trim }}"
+{% endfor %}
+
+[tls-fronting]
+mask-host = "{{ telego_mask_host }}"
+{% if telego_mask_port | int != 443 %}
+mask-port = {{ telego_mask_port }}
+{% endif %}
+
+{% if telego_upstream_socks5 | length > 0 %}
+[upstream]
+socks5 = "{{ telego_upstream_socks5 }}"
+{% endif %}
+
+{% if telego_metrics_enabled | bool %}
+[metrics]
+bind-to = "{{ telego_metrics_bind }}"
+path = "{{ telego_metrics_path }}"
+{% endif %}

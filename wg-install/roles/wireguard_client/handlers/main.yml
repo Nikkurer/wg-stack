@@ -1,0 +1,5 @@
+---
+- name: Reload wireguard client
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wg_client_interface }}.service"
+    state: restarted

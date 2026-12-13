@@ -1,0 +1,13 @@
+[Unit]
+Description=Install policy routing rules for WireGuard
+After=network-online.target amneziawg-wg-ru-clients.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=35s
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/wg-setup-policy-routing.sh
+
+[Install]
+WantedBy=multi-user.target

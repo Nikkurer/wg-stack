@@ -1,0 +1,8 @@
+server_role: eu
+public_ipv4: "y.y.y.y"
+public_ipv6: "2001:db8::1"
+public_interface: ens3
+ssh_port: 22
+
+# Set after generating vault keys: wg pubkey < vault_wg_ru_eu_private_key
+wg_ru_eu_public_key: "RU_EU_PUBLIC_KEY_HERE"

@@ -1,0 +1,67 @@
+---
+- name: Validate EU settings
+  ansible.builtin.assert:
+    that:
+      - public_ipv6 is defined
+      - wg_ru_eu_public_key is defined
+    fail_msg: "EU host requires public_ipv6 and wg_ru_eu_public_key"
+
+- name: Stop deprecated wg-eu-clients interface
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-clients.service
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove deprecated wg-eu-clients configuration
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/wireguard/wg-eu-clients.conf
+    - /etc/wireguard/wg-eu-clients.key
+
+- name: Deploy WireGuard tunnel configuration
+  ansible.builtin.template:
+    src: wg-eu-ru.conf.j2
+    dest: /etc/wireguard/wg-eu-ru.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-eu-ru
+
+- name: Enable WireGuard systemd unit
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-ru.service
+    enabled: true
+    daemon_reload: true
+
+- name: Reset failed WireGuard systemd unit
+  ansible.builtin.command: systemctl reset-failed wg-quick@wg-eu-ru.service
+  changed_when: false
+  failed_when: false
+
+- name: Start WireGuard tunnel interface
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-ru.service
+    state: started
+  register: wg_start
+  ignore_errors: true
+
+- name: Stop stale WireGuard interface after failed start
+  ansible.builtin.command: wg-quick down wg-eu-ru
+  changed_when: false
+  failed_when: false
+  when:
+    - wg_start is failed
+
+- name: Retry WireGuard tunnel interface start after cleanup
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-ru.service
+    state: started
+  when:
+    - wg_start is failed
+
+- name: Verify WireGuard tunnel interface is active
+  ansible.builtin.command: systemctl is-active wg-quick@wg-eu-ru.service
+  changed_when: false

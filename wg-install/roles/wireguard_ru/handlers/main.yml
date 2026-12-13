@@ -1,0 +1,10 @@
+---
+- name: Reload wg-ru-eu
+  ansible.builtin.systemd:
+    name: wg-quick@wg-ru-eu.service
+    state: restarted
+
+- name: Reload wg-ru-clients
+  ansible.builtin.systemd:
+    name: wg-quick@wg-ru-clients.service
+    state: restarted

@@ -1,0 +1,26 @@
+---
+- name: Deploy WireGuard clients interface configuration
+  ansible.builtin.template:
+    src: wg-ru-clients.conf.j2
+    dest: /etc/wireguard/wg-ru-clients.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-ru-clients
+  when: "'wireguard_reset_clients' not in ansible_run_tags"
+  tags:
+    - wireguard
+    - wireguard_ru
+
+- name: Reset WireGuard clients interface configuration
+  ansible.builtin.template:
+    src: wg-ru-clients.conf.j2
+    dest: /etc/wireguard/wg-ru-clients.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-ru-clients
+  when: "'wireguard_reset_clients' in ansible_run_tags"
+  tags:
+    - wireguard_reset_clients
+    - never

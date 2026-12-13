@@ -1,0 +1,5 @@
+---
+- name: Reload wg-eu-ru
+  ansible.builtin.systemd:
+    name: wg-quick@wg-eu-ru.service
+    state: restarted

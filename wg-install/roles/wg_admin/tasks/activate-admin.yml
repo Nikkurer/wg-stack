@@ -1,0 +1,8 @@
+---
+- name: Install validated binary atomically
+  ansible.builtin.copy:
+    remote_src: true
+    src: "{{ wg_admin_install_path }}.candidate"
+    dest: "{{ wg_admin_install_path }}"
+    mode: '0755'
+  register: wg_admin_binary

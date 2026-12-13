@@ -1,0 +1,10 @@
+all:
+  children:
+    vpn:
+      children:
+        eu:
+          hosts:
+            wgnltest:
+        ru:
+          hosts:
+            wgrutest:

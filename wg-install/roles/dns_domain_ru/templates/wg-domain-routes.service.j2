@@ -1,0 +1,14 @@
+[Unit]
+Description=WireGuard domain-based route overrides for RU clients
+After=network-online.target amneziawg-wg-ru-clients.service wg-policy-routing.service bird.service dnsmasq.service
+Wants=amneziawg-wg-ru-clients.service wg-policy-routing.service dnsmasq.service
+PartOf=amneziawg-wg-ru-clients.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/wg-domain-routes.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

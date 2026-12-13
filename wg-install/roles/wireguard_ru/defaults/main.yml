@@ -1,0 +1,4 @@
+wg_tunnel_ru_ipv4: "10.245.81.1/30"
+wg_tunnel_ru_ipv6: "fd66:67::1/64"
+wg_ru_clients_ipv4: "10.245.80.1/24"
+wg_ru_clients_ipv6: "fd66:66::1/64"

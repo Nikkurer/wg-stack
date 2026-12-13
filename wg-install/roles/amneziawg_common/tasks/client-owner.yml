@@ -1,0 +1,27 @@
+---
+- name: Validate explicit RU client peer owner
+  ansible.builtin.assert:
+    that: (amneziawg_peer_owner | default('ansible')) in ['ansible', 'wg-admin']
+
+- name: Check for previous daemon ownership
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  loop:
+    - "{{ amneziawg_config_dir }}/.wg-admin-owner"
+    - "/etc/systemd/system/{{ wg_admin_systemd_unit | default('wg-admin.service') }}"
+    - "{{ wg_admin_config_dir | default('/etc/wireguard/wg-admin') }}/interfaces/wg-ru-clients.base.conf"
+  register: wg_admin_ownership
+  when: (amneziawg_peer_owner | default('ansible')) == 'ansible'
+
+- name: Discover packaged or externally installed API units
+  ansible.builtin.service_facts:
+  when: (amneziawg_peer_owner | default('ansible')) == 'ansible'
+
+- name: Refuse implicit switch back to inventory peers
+  ansible.builtin.assert:
+    that:
+      - not (wg_admin_ownership.results | selectattr('stat.exists') | list)
+      - (wg_admin_systemd_unit | default('wg-admin.service')) not in ansible_facts.services
+    fail_msg: Export and migrate wg-admin peers before returning ownership to Ansible.
+  when: (amneziawg_peer_owner | default('ansible')) == 'ansible'

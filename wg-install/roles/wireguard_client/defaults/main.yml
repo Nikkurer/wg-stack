@@ -1,0 +1,8 @@
+---
+wg_client_enabled: false
+
+# Interface name (= filename without .conf under /etc/wireguard/).
+wg_client_interface: "{{ inventory_hostname }}"
+
+# Ready-made config from bot: roles/wireguard_client/files/wg-clients/<name>.conf
+wg_client_config_file: "{{ inventory_hostname }}.conf"

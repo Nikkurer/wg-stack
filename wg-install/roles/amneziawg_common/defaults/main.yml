@@ -1,0 +1,27 @@
+---
+amneziawg_image: "ghcr.io/ayastrebov/docker-amneziawg:3.1.20260812"
+amneziawg_network_mode: host
+amneziawg_root_dir: /opt/amneziawg
+amneziawg_use_dns: false
+amneziawg_awg_version: "3.1"
+amneziawg_random_trailers: "on"
+amneziawg_disable_cookies: "off"
+amneziawg_jc: 5
+amneziawg_jmin: 40
+amneziawg_jmax: 250
+amneziawg_s1: 16
+amneziawg_s2: 16
+amneziawg_s3: 16
+amneziawg_s4: 16
+amneziawg_h1: "10000000-19999999"
+amneziawg_h2: "20000000-29999999"
+amneziawg_h3: "30000000-39999999"
+amneziawg_h4: "40000000-49999999"
+amneziawg_content_padding: "0"
+amneziawg_mtu: 1280
+wg_tunnel_ru_ipv4: "10.245.81.1/30"
+wg_tunnel_ru_ipv6: "fd66:67::1/64"
+wg_ru_clients_ipv4: "10.245.80.1/24"
+wg_ru_clients_ipv6: "fd66:66::1/64"
+wg_tunnel_eu_ipv4: "10.245.81.2/30"
+wg_tunnel_eu_ipv6: "fd66:67::2/64"

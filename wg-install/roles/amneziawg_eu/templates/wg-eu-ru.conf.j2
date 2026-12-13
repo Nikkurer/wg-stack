@@ -1,0 +1,8 @@
+[Interface]
+{% include 'awg.conf.header.j2' %}
+Address = {{ amneziawg_config.ipv4 }}, {{ amneziawg_config.ipv6 }}
+ListenPort = {{ wg_tunnel_port }}
+
+[Peer]
+PublicKey = {{ wg_ru_eu_public_key | trim }}
+AllowedIPs = {{ wg_client_ipv4_prefix }}, {{ wg_client_ipv6_prefix }}, {{ wg_tunnel_ipv4_prefix }}, {{ wg_tunnel_ipv6_prefix }}

@@ -1,0 +1,72 @@
+---
+- name: Require the wg-admin peer backend
+  ansible.builtin.assert:
+    that:
+      - (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
+      - wg_mon_binary_src is match('^/')
+    fail_msg: wg-mon requires the wg-admin backend and an absolute controller path to a Linux binary (wg_mon_binary_src).
+
+- name: Stage collector binary
+  ansible.builtin.copy:
+    src: "{{ wg_mon_binary_src }}"
+    dest: /usr/local/bin/wg-mon.candidate
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Validate collector executable and CLI on the gateway
+  ansible.builtin.command:
+    argv: [/usr/local/bin/wg-mon.candidate, serve, --help]
+  register: wg_mon_help
+  changed_when: false
+  failed_when: >-
+    wg_mon_help.rc != 0 or
+    not ((wg_mon_help.stdout_lines + wg_mon_help.stderr_lines)
+    | select('match', '^\s*--?admin-socket(\s|$)') | list | length > 0)
+
+- name: Create collector group
+  ansible.builtin.group:
+    name: wg-mon
+    system: true
+
+- name: Create collector account
+  ansible.builtin.user:
+    name: wg-mon
+    group: wg-mon
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Install validated collector binary
+  ansible.builtin.copy:
+    remote_src: true
+    src: /usr/local/bin/wg-mon.candidate
+    dest: /usr/local/bin/wg-mon
+    owner: root
+    group: root
+    mode: "0755"
+  register: wg_mon_code
+
+- name: Install collector unit
+  ansible.builtin.template:
+    src: wg-mon.service.j2
+    dest: /etc/systemd/system/wg-mon.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: wg_mon_unit
+
+- name: Enable and start collector
+  ansible.builtin.systemd:
+    name: wg-mon.service
+    daemon_reload: "{{ wg_mon_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if wg_mon_code.changed or wg_mon_unit.changed else 'started' }}"
+
+- name: Wait for collector socket
+  ansible.builtin.stat:
+    path: /run/wg-mon/wg-mon.sock
+  register: wg_mon_socket_status
+  until: wg_mon_socket_status.stat.issock | default(false)
+  retries: 15
+  delay: 1

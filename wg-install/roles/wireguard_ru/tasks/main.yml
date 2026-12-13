@@ -1,0 +1,75 @@
+---
+- name: Validate RU WireGuard settings
+  ansible.builtin.assert:
+    that:
+      - wg_eu_ru_public_key is defined
+      - wg_eu_public_ipv4 is defined
+    fail_msg: "RU host requires wg_eu_ru_public_key and wg_eu_public_ipv4"
+
+- name: Deploy WireGuard tunnel configuration
+  ansible.builtin.template:
+    src: wg-ru-eu.conf.j2
+    dest: /etc/wireguard/wg-ru-eu.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload wg-ru-eu
+
+- name: Manage WireGuard clients interface configuration
+  ansible.builtin.import_tasks: clients_conf.yml
+
+- name: Enable WireGuard systemd units
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item }}.service"
+    enabled: true
+    daemon_reload: true
+  loop:
+    - wg-ru-eu
+    - wg-ru-clients
+
+- name: Reset failed WireGuard systemd units
+  ansible.builtin.command: systemctl reset-failed wg-quick@{{ item }}.service
+  changed_when: false
+  failed_when: false
+  loop:
+    - wg-ru-eu
+    - wg-ru-clients
+
+- name: Start WireGuard interfaces
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item }}.service"
+    state: started
+  loop:
+    - wg-ru-eu
+    - wg-ru-clients
+  register: wg_start
+  ignore_errors: true
+
+- name: Stop stale WireGuard interface after failed start
+  ansible.builtin.command: wg-quick down {{ item.item }}
+  changed_when: false
+  failed_when: false
+  loop: "{{ wg_start.results | default([]) }}"
+  when:
+    - wg_start.results is defined
+    - item.failed
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Retry WireGuard interface start after cleanup
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item.item }}.service"
+    state: started
+  loop: "{{ wg_start.results | default([]) }}"
+  when:
+    - wg_start.results is defined
+    - item.failed
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Verify WireGuard interfaces are active
+  ansible.builtin.command: systemctl is-active wg-quick@{{ item }}.service
+  changed_when: false
+  loop:
+    - wg-ru-eu
+    - wg-ru-clients

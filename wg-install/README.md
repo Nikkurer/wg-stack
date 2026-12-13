@@ -1,0 +1,398 @@
+# wg-install
+
+Ansible-плейбук для установки каскадного WireGuard VPN на двух серверах:
+
+- **RU** — entry-нода, split-маршрутизация (BIRD 2 + antifilter BGP)
+- **EU** — exit-нода, NAT в интернет (только туннель от RU, без прямых клиентов)
+
+Подробная спецификация: [`docs/TZ.md`](docs/TZ.md).
+
+## Требования
+
+- Ansible 2.14+ (локально, через pyenv или venv)
+- WireGuard tools (`wg`) для генерации ключей
+- Ubuntu 24.04 / 26.04 на серверах
+- SSH-доступ `deploy` с sudo
+
+## Быстрый старт
+
+### 1. Inventory
+
+Если рабочий inventory хранится в отдельном репозитории `wg-stack-config`,
+клонируйте его рядом с `wg-install` и передайте путь к файлу:
+
+```bash
+make syntax-check WG_INVENTORY=../wg-stack-config/inventory/hosts.yml
+make deploy-ru WG_INVENTORY=../wg-stack-config/inventory/hosts.yml
+```
+
+При прямом запуске Ansible укажите тот же путь через `-i` или
+`ANSIBLE_INVENTORY`. Каталог `group_vars` должен лежать рядом с `hosts.yml`.
+Для редактирования зашифрованного файла во внешнем inventory используйте
+`ansible-vault edit`. Команды генерации ключей ниже предназначены для
+первичной настройки локального inventory и записывают ключи в открытом виде.
+
+Для локального inventory подготовьте файлы из примеров:
+
+```bash
+cp inventory/hosts.yml.example inventory/hosts.yml
+cp inventory/group_vars/all/vars.yml.example inventory/group_vars/all/vars.yml
+cp inventory/group_vars/eu.yml.example inventory/group_vars/eu.yml
+cp inventory/group_vars/ru.yml.example inventory/group_vars/ru.yml
+```
+
+Заполните `ssh_domain` и реальные IP, интерфейсы, BGP-параметры и пути к SSH-ключу в `inventory/group_vars/all/vars.yml`. SSH-подключение идёт на `<имя_хоста>.<ssh_domain>` (например `wgrutest.example.com`).
+
+**Важно:** используйте каталог `inventory/group_vars/all/`, а не файл `all.yml` рядом с ним — иначе Ansible проигнорирует переменные из `all/`.
+
+### 2. Ключи WireGuard
+
+```bash
+make vault-keys
+```
+
+Скрипт создаёт `inventory/group_vars/all/vault.yml` (не перезаписывает существующий; для принудительной перегенерации: `FORCE=1 make vault-keys`).
+
+Публичные ключи из вывода скрипта добавьте в inventory:
+
+- `wg_ru_eu_public_key` → `inventory/group_vars/eu.yml`
+- `wg_eu_ru_public_key` → `inventory/group_vars/ru.yml`
+
+Для production зашифруйте vault:
+
+```bash
+ansible-vault encrypt inventory/group_vars/all/vault.yml
+```
+
+### 3. Деплой
+
+Порядок: **EU → RU**.
+
+```bash
+make syntax-check
+make ping
+make deploy          # полный деплой
+# или по отдельности:
+make deploy-eu
+make deploy-ru
+```
+
+С vault-паролем:
+
+```bash
+PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --ask-vault-pass
+```
+
+### 4. Проверка
+
+```bash
+make verify
+```
+
+## Кто управляет клиентами AmneziaWG
+
+По умолчанию `amneziawg_peer_owner: ansible`: список `amneziawg_clients` и ключи
+`vault_amneziawg_clients` определяют peer'ы RU. Старый `wg_admin_enabled: true`
+не переключает владельца. Для API выберите **явно** `amneziawg_peer_owner: wg-admin`
+в RU group vars; пример: `docs/examples/wg-admin.yml.example`.
+
+Укажите `wg_admin_binary_src` — абсолютный путь на контроллере к доверенному
+Linux ELF для архитектуры RU (например, собранному из совместимого checkout
+командой `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/wg-admin-linux-amd64 .`).
+Нужны `-backend amneziawg-docker` и `-render-only`; старый бинарник, macOS-бинарник
+и URL релиза не подходят. Роль проверяет запуск и CLI кандидата на целевой ОС.
+
+**Первое переключение.** Остановите внешние изменения пиров; не запускайте две
+раскатки одновременно. Сделайте закрытую резервную копию финального конфига,
+живых пиров и state. Перенесите существующие peer'ы inventory/диска/runtime в
+совместимое storage wg-admin поддерживаемым для вашего билда способом, сверив
+ключи, AllowedIPs и настройки. Только затем уберите записи `amneziawg_clients`
+из активного inventory (не удаляйте ключи или рабочий конфиг). При отсутствии
+пиров достаточно пустого storage. Автоимпорта и автоматического сброса нет.
+
+При обычном RU-деплое Ansible владеет только `<state>/interfaces/wg-ru-clients.base.conf`
+(полная секция `[Interface]`, включая параметры AmneziaWG). Финальный
+`/opt/amneziawg/wg-ru-clients/config/wg_confs/wg-ru-clients.conf` создаёт и меняет
+только wg-admin. При изменениях, требующих рестарта интерфейса, роль останавливает
+API, проверяет runtime против диска, устанавливает base и вызывает wg-admin
+с `-render-only`. При конфликте дисковых пиров со storage контейнер не перезапускается;
+API остаётся остановленным. Исправьте несовпадение и повторите полный RU-деплой.
+После успешного рендера роль запускает контейнер, ждёт AWG-интерфейс, затем запускает
+API. Без изменений финальный файл не рендерится и сервисы не рестартуют.
+`wg-ru-eu` этим режимом не управляется. Пиры добавляйте через Unix API wg-admin.
+
+**Возврат к Ansible** — отдельная ручная миграция, а не смена одного флага.
+Остановите и отключите API, сохраните state и финальный файл, перенесите **все**
+актуальные пиры в inventory/vault и сравните будущую конфигурацию. Уберите unit,
+архивируйте state, выполните `systemctl daemon-reload` и только после проверки снимите `.wg-admin-owner` в каталоге
+контейнера. Иначе роль откажется перезаписывать финальный файл.
+
+## Доменная маршрутизация (RU)
+
+Для доменов `*.ru`, `*.su`, `*.рф` с зарубежным IP трафик идёт через RU-exit (дополняет `ru.zone` и antifilter).
+
+**Приоритет:** antifilter → domain TLD override → ru.zone → default → EU
+
+Клиенты **должны** использовать DNS `10.245.80.1`. Убедитесь, что в клиентском конфиге указан `DNS = 10.245.80.1`.
+
+Настройка в `inventory/group_vars/ru.yml`:
+
+```yaml
+domain_ru_enabled: true
+domain_ru_tlds: [ru, su, xn--p1ai]
+domain_ru_upstream_dns: [8.8.8.8, 1.1.1.1]
+```
+
+Проверка с клиента:
+
+```bash
+curl https://ipv4-internet.yandex.net/api/v0/ip   # RU exit
+curl https://2ip.ru                               # RU exit, если IP не в antifilter; иначе EU
+curl https://ifconfig.me                          # EU exit
+```
+
+IPv6: foreign AAAA для `.ru` по-прежнему выходит через EU (на RU нет публичного IPv6).
+
+## WireGuard client (Linux-сервер)
+
+Роль `wireguard_client` ставит WG-клиент на Linux-хост (например `tg_proxy`) с автозапуском через `wg-quick@<interface>.service`.
+
+Конфиг **берётся готовым из бота** и кладётся в репозиторий локально:
+
+```
+roles/wireguard_client/files/wg-clients/tgru.conf
+```
+
+```yaml
+wg_client_enabled: true
+```
+
+Имя интерфейса = имя файла без `.conf` (для `tgru.conf` → `wg-quick@tgru`). Файлы с ключами в `.gitignore`.
+
+```bash
+ansible-playbook playbooks/site.yml --tags wireguard_client --limit tgru
+```
+
+Примеры: [`docs/examples/wireguard-client.yml.example`](docs/examples/wireguard-client.yml.example), [`docs/examples/wireguard-client.conf.example`](docs/examples/wireguard-client.conf.example).
+
+## Telegram MTProto proxy (telego)
+
+Опциональный [telEgo](https://github.com/Scratch-net/telego) MTProxy в Docker Compose. Включается переменной `telego_enabled` в `group_vars` или `host_vars` нужного хоста.
+
+```yaml
+telego_enabled: true
+telego_mask_host: www.google.com
+telego_users:
+  - alice
+  - bob
+```
+
+При первом деплое роль **сама генерирует секреты** для каждого имени (`telego generate`) и сохраняет их на сервере в `{{ telego_install_dir }}/secrets-state.yml`. В конце плейбука выводятся готовые ссылки `ee` (FakeTLS) и `dd` для Telegram. В ссылках используется **FQDN** (`telego_proxy_fqdn`, по умолчанию `ansible_host` из inventory), не IP.
+
+Полный пример: [`docs/examples/telego.yml.example`](docs/examples/telego.yml.example)
+
+Ручной override секрета (опционально): `telego_secrets: { alice: "..." }`.
+
+По умолчанию прокси слушает **TCP 443** (WireGuard клиенты — **UDP 443**, конфликта нет). nftables открывает порт при `telego_open_firewall: true`.
+
+```bash
+ansible-playbook playbooks/site.yml --tags telego,nftables --limit ru   # telego на RU entry
+ansible-playbook playbooks/site.yml --tags telego,wireguard_client --limit tg_proxy
+```
+
+## Telegram-бот wg-bot
+
+На RU-шлюзе с работающим `wg-admin` задайте в `inventory/group_vars/ru.yml`:
+
+```yaml
+wg_bot_enabled: true
+wg_bot_allowed_users:
+  - 123456789
+# wg_bot_source: /absolute/path/to/wg-bot
+```
+
+Запишите токен бота в Ansible Vault как `vault_wg_bot_telegram_token`.
+Если `wg-admin` ограничивает изменяющие операции по UID, включите UID
+контейнера `1000` в разрешённый список и сохраните остальные записи.
+
+Для первой раскатки вместе с API используйте `make deploy-ru`.
+Для отдельной установки на настроенном RU-шлюзе или обновления бота:
+
+```bash
+PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_bot
+```
+
+По умолчанию Docker собирает образ из соседнего каталога `../wg-bot`.
+Файлы клиентов и состояние хранятся в `/var/lib/wg-bot`.
+При `wg_mon_enabled: true` бот также получает доступ к сокету отчётов.
+
+## Теги Ansible
+
+`make update-wg-tools` обновляет `wg-admin` и `wgctl` на настроенном RU-шлюзе.
+Если задано `wg_mon_enabled: true`, после них устанавливается или обновляется
+коллектор из `wg_mon_binary_src`. Для отдельного запуска есть
+`make deploy-wg-mon` и `make deploy-wg-bot`.
+
+### Учёт трафика через wg-mon
+
+На RU-шлюзе с работающим `wg-admin` можно включить сбор статистики трафика.
+Добавьте в `inventory/group_vars/ru.yml`:
+
+```yaml
+wg_mon_enabled: true
+wg_mon_binary_src: /absolute/controller/path/wg-mon-linux-amd64
+```
+
+Укажите абсолютный путь на контроллере к Linux-бинарнику для архитектуры шлюза.
+Можно взять артефакт релиза `wg-mon` или собрать его из соседнего проекта:
+
+```bash
+(cd ../wg-mon && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/wg-mon-linux-amd64 .)
+```
+
+Для первой установки используйте `make deploy-ru`, а для установки
+поверх настроенного API или отдельного обновления коллектора —
+`PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_mon`.
+SQLite встроена в бинарник. Коллектор читает Unix-сокет
+`wg-admin`, хранит историю в `/var/lib/wg-mon` и выдаёт отчёты через
+`/run/wg-mon/wg-mon.sock`. Доступ к сокету отчётов предоставляется группе
+`wg-mon`. Обновление бинарника или unit перезапускает только коллектор.
+
+#### Переход с Python-версии
+
+1. На RU-шлюзе остановите коллектор и сделайте закрытую копию всего каталога
+   состояния, включая файлы журнала SQLite:
+
+   ```bash
+   sudo systemctl stop wg-mon.service
+   sudo install -d -m 0700 /root/wg-mon-backups
+   sudo cp -a /var/lib/wg-mon "/root/wg-mon-backups/$(date +%Y%m%d-%H%M%S)"
+   ```
+
+2. Запустите раскатку с тегом `wg_mon`. Роль заменит прежний unit и запустит
+   Go-версию с той же базой `/var/lib/wg-mon/traffic.sqlite3` и тем же сокетом.
+3. Проверьте `sudo systemctl status wg-mon.service`,
+   `sudo journalctl -u wg-mon.service -n 30` и запрос отчёта через бота.
+   После проверки удалите старый пакет Python командой
+   `sudo rm -r -- /opt/wg-mon/wg_mon`. Сохраните каталог `/var/lib/wg-mon`,
+   пользователя и группу `wg-mon`: они используются Go-версией.
+
+Если на уже настроенном RU изменились только бинарники `wg-admin` и `wgctl`,
+обновите их вместе, без полной раскатки:
+
+```bash
+PYENV_VERSION=ansible ansible-playbook playbooks/site.yml --limit ru --tags wg_tools
+```
+
+Тег требует режима `wg-admin`, работающего API и обоих локальных артефактов
+(`wg_admin_binary_src`, `wgctl_binary_src`). Оба кандидата проверяются до замены.
+При изменении демона перезапускается только API; обновление одного CLI не требует
+рестарта. VPN, пиры, шаблон клиента и пакеты эта команда не изменяет. Для первой
+установки или изменения зависимостей используйте `make deploy-ru`.
+
+```bash
+ansible-playbook playbooks/site.yml --tags wireguard   # только WireGuard
+ansible-playbook playbooks/site.yml --tags nftables    # только firewall
+ansible-playbook playbooks/site.yml --tags bird        # только BIRD (RU)
+ansible-playbook playbooks/site.yml --tags domain_ru   # DNS + domain routing (RU)
+ansible-playbook playbooks/site.yml --tags telego        # только telego MTProxy
+ansible-playbook playbooks/site.yml --tags wireguard_client  # WG-клиент на Linux-хосте
+ansible-playbook playbooks/site.yml --limit eu         # только EU
+ansible-playbook playbooks/site.yml --limit ru         # только RU
+```
+
+## Чеклист приёмки (ТЗ §11)
+
+| # | Проверка | Как |
+|---|----------|-----|
+| 1 | WG интерфейсы up, туннель RU↔EU | `make verify`, `wg show` |
+| 2 | BGP Established | `birdc show protocols all antifilter` |
+| 3 | RU-клиент → RU IP (ru.zone) | exit IP RU |
+| 3b | RU-клиент → `.ru` с foreign IP | exit IP RU (`curl 2ip.ru`) |
+| 4 | RU-клиент → зарубежный IP | exit IP EU |
+| 5 | RU-клиент → antifilter IP | exit IP EU |
+| 6 | RU-клиент IPv6 | через EU |
+| 7 | BGP down → fallback lst | `birdc disable antifilter`, проверить маршруты |
+| 8 | Повторный прогон без даунтайма | второй `make deploy`, `changed=0` |
+| 9 | Смена `antifilter_communities` | изменить inventory + `make deploy-ru` |
+
+## Структура
+
+```
+├── playbooks/
+│   ├── site.yml       # основной деплой
+│   └── verify.yml     # post-deploy проверки
+├── roles/
+│   ├── wireguard_common/
+│   ├── wireguard_eu/
+│   ├── wireguard_ru/
+│   ├── nftables/
+│   ├── bird_antifilter/
+│   ├── dns_domain_ru/
+│   ├── wg_admin/
+│   ├── telego/
+│   └── wireguard_client/
+├── inventory/         # example-файлы; live inventory в .gitignore
+├── scripts/
+│   └── generate-vault-keys.sh
+└── docs/
+    ├── TZ.md
+    └── examples/
+        ├── wg-admin.yml.example
+        ├── telego.yml.example
+        ├── wireguard-client.yml.example
+        └── wireguard-client.conf.example
+```
+
+## Восстановление RU после сбоя маршрутизации
+
+Если SSH пропал из-за default route через туннель (до настройки BIRD):
+
+```bash
+sudo systemctl stop bird
+sudo wg-quick down wg-ru-eu 2>/dev/null
+sudo ip route del default dev wg-ru-eu 2>/dev/null
+```
+
+Затем снова `make deploy-ru`.
+
+## Makefile
+
+| Target | Описание |
+|--------|----------|
+| `make vault-keys` | Сгенерировать ключи в vault |
+| `make syntax-check` | Проверить синтаксис playbooks |
+| `make ping` | Проверить SSH от имени пользователя подключения, затем выполнить `sudo -n -u root true` на EU и RU без запроса пароля. |
+| `make deploy` | Полный деплой |
+| `make deploy-eu` | Только EU |
+| `make deploy-ru` | Только RU |
+| `make verify` | Проверки на живых серверах |
+| `make mtu-servers` | Найти максимальный MTU туннеля между шлюзами с временным повышением |
+| `make mtu-client` | Проверить текущий MTU с подключённого VPN-клиента до RU |
+| `make rollout` | Последовательно: `syntax-check` → `ping` → `deploy` → `verify`. При ошибке следующие шаги не запускаются. |
+
+## AmneziaWG deployment
+
+На RU-шлюзе роль `amneziawg_ru` отключает `tx-udp-segmentation` на `public_interface`.
+На `gwru` это устранило просадку скорости скачивания через VPN. Настройку при
+загрузке восстанавливает `amneziawg-udp-segmentation.service`. На уже настроенном
+RU-шлюзе её можно применить отдельно через `--limit ru --tags udp_segmentation`.
+
+Основной playbook разворачивает AmneziaWG 3.1 в трёх отдельных Docker-контейнерах: `wg-ru-clients`, `wg-ru-eu` и `wg-eu-ru`. Используется `network_mode: host`; встроенный DNS образа отключён (`USE_DNS=false`), поэтому доменная маршрутизация остаётся в host-level `dns_domain_ru`.
+
+Образ по умолчанию: `ghcr.io/ayastrebov/docker-amneziawg:3.1.20260812`. Тег `3.1.20261116` у этого репозитория в GHCR отсутствует; перед production нужно подтвердить выбранный доступный тег и при необходимости заменить его в `inventory/group_vars/all/vars.yml`.
+
+Секреты создаются вспомогательным скриптом и затем шифруются: `scripts/generate-amneziawg-vault-keys.sh`, `ansible-vault encrypt inventory/group_vars/all/vault.yml`. Клиентские записи пока задаются через `amneziawg_clients` и `vault_amneziawg_clients`; peer-конфиги генерируются Ansible.
+
+Проверки: `make syntax-check`, затем `make deploy-eu`, `make deploy-ru` и `make verify`.
+
+### Проверка MTU
+
+На развёрнутом VPN доступны два диагностических запуска:
+
+- `make mtu-servers` проверяет туннель RU↔EU в обе стороны и подтверждает общий размер. Плейбук автоматически поднимает MTU до `MTU_MAX` на каждом шлюзе, где текущее значение ниже, а после проверки восстанавливает исходный MTU. Для изменения нужен sudo. На случай потери SSH плейбук заранее ставит таймер отката на 20 минут.
+- `make mtu-client` запускается на подключённом клиенте Linux или macOS и проверяет путь до RU. Например, `make mtu-client MTU_CLIENT_PEER=10.245.80.1 MTU_MIN=1280 MTU_MAX=1400`. Для проверки выше текущего MTU сначала вручную поднимите его на клиенте и на клиентском интерфейсе RU.
+
+Обе команды используют двоичный поиск в диапазоне `MTU_MIN=1280` — `MTU_MAX=1448` по умолчанию. На каждом шаге отправляется 20 IPv4 ICMP-запросов с запретом фрагментации. Неудачная серия повторяется, а найденный размер и следующий байт перепроверяются. Если проходит верхняя граница, результат означает «не менее указанного размера».
+
+Проверки запускаются отдельно от раскатки. Перед сохранением MTU проверьте внешнюю UDP-фрагментацию и скорость под нагрузкой. Для клиента повторите замер в сетях, которыми пользуетесь.

@@ -1,0 +1,8 @@
+# Managed by Ansible — WireGuard client interface ([Interface] only).
+# Client peers are managed by wg-admin (see README).
+
+[Interface]
+PrivateKey = {{ vault_wg_ru_clients_private_key | trim }}
+Address = {{ wg_ru_clients_ipv4 }}, {{ wg_ru_clients_ipv6 }}
+ListenPort = {{ wg_client_port }}
+MTU = {{ wg_mtu }}
