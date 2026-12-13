@@ -47,6 +47,6 @@ jobs:
         files: |
           wg-admin/wg-admin-linux-amd64
           wg-admin/wg-admin-linux-arm64
-          wgctl-linux-amd64
-          wgctl-linux-arm64
+          wg-admin/wgctl-linux-amd64
+          wg-admin/wgctl-linux-arm64
           wg-admin/SHA256SUMS
