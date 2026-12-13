@@ -1,4 +1,4 @@
-name: Tests
+name: wg-bot Tests
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: wg-bot
 
 jobs:
   test:
@@ -31,6 +35,7 @@ jobs:
       with:
         version: "latest"
         enable-cache: true
+        cache-dependency-glob: wg-bot/uv.lock
 
     - name: Verify Python version
       run: |

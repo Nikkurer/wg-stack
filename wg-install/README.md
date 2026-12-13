@@ -18,13 +18,15 @@ Ansible-плейбук для установки каскадного WireGuard 
 
 ### 1. Inventory
 
-Если рабочий inventory хранится в отдельном репозитории `wg-stack-config`,
-клонируйте его рядом с `wg-install` и передайте путь к файлу:
+Клонируйте приватный `wg-stack-config` рядом с `wg-stack`. Команды Make из
+`wg-stack/wg-install` автоматически используют его `inventory/hosts.yml`:
 
 ```bash
-make syntax-check WG_INVENTORY=../wg-stack-config/inventory/hosts.yml
-make deploy-ru WG_INVENTORY=../wg-stack-config/inventory/hosts.yml
+make syntax-check
+make verify
 ```
+
+Другой файл можно выбрать явно, например `make verify WG_INVENTORY=/path/to/hosts.yml`.
 
 При прямом запуске Ansible укажите тот же путь через `-i` или
 `ANSIBLE_INVENTORY`. Каталог `group_vars` должен лежать рядом с `hosts.yml`.
@@ -32,7 +34,8 @@ make deploy-ru WG_INVENTORY=../wg-stack-config/inventory/hosts.yml
 `ansible-vault edit`. Команды генерации ключей ниже предназначены для
 первичной настройки локального inventory и записывают ключи в открытом виде.
 
-Для локального inventory подготовьте файлы из примеров:
+Для локального inventory подготовьте файлы из примеров и запускайте команды с
+`WG_INVENTORY=inventory/hosts.yml`:
 
 ```bash
 cp inventory/hosts.yml.example inventory/hosts.yml

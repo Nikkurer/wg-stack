@@ -1,7 +1,7 @@
 [Interface]
 PrivateKey = {{ '__WGCTL_PRIVATE_KEY__' if wgctl_placeholders | default(false) else item.private_key }}
 Address = {{ '__WGCTL_ADDRESS__' if wgctl_placeholders | default(false) else item.address }}
-DNS = 10.245.80.1
+DNS = {{ domain_ru_dns_address | default((wg_ru_clients_ipv4 | default('10.245.80.1/24')).split('/')[0]) }}
 MTU = {{ amneziawg_mtu }}
 Jc = {{ amneziawg_jc }}
 Jmin = {{ amneziawg_jmin }}

@@ -3,11 +3,11 @@ VAULT_ARGS ?= --ask-vault-pass
 PLAYBOOK ?= playbooks/site.yml
 VERIFY ?= playbooks/verify.yml
 
-# Ansible also accepts ANSIBLE_INVENTORY for direct CLI invocations.
-ifdef WG_INVENTORY
-ifeq ($(wildcard $(WG_INVENTORY)),)
-$(error WG_INVENTORY path "$(WG_INVENTORY)" does not exist)
+# Respect a caller-supplied ANSIBLE_INVENTORY when WG_INVENTORY is unset.
+ifeq ($(strip $(ANSIBLE_INVENTORY)),)
+WG_INVENTORY ?= ../../wg-stack-config/inventory/hosts.yml
 endif
+ifdef WG_INVENTORY
 export ANSIBLE_INVENTORY := $(abspath $(WG_INVENTORY))
 endif
 
@@ -42,6 +42,14 @@ vault-keys:
 
 amneziawg-vault-keys:
 	./scripts/generate-amneziawg-vault-keys.sh
+
+.PHONY: check-inventory
+syntax-check ping deploy deploy-eu deploy-ru update-wg-tools deploy-wg-mon deploy-wg-bot verify mtu-servers: check-inventory
+
+check-inventory:
+ifdef WG_INVENTORY
+	@test -r "$$ANSIBLE_INVENTORY" || { echo "Cannot read inventory $$ANSIBLE_INVENTORY (set WG_INVENTORY to hosts.yml)." >&2; exit 1; }
+endif
 
 syntax-check:
 	$(ANSIBLE) $(VAULT_ARGS) --syntax-check $(PLAYBOOK)

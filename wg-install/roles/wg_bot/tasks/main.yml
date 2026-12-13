@@ -96,6 +96,7 @@
     mode: "0640"
     content: |
       WG_SUBNET: {{ wg_client_ipv4_prefix | to_json }}
+      WG_DNS: {{ domain_ru_dns_address | default((wg_ru_clients_ipv4 | default('10.245.80.1/24')).split('/')[0]) | to_json }}
       WG_BACKEND: amneziawg-docker
       CLIENT_PROFILE_TEMPLATE: /config/client.conf.template
       WG_ADMIN_SOCKET: {{ ('/run/wg-admin/' + (wg_admin_socket | default('/run/wg-admin/wg-admin.sock') | basename)) | to_json }}

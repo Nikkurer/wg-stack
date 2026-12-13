@@ -1,12 +1,16 @@
-name: Release
+name: wg-admin Release
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'wg-admin/v*'
 
 permissions:
   contents: write
+
+defaults:
+  run:
+    working-directory: wg-admin
 
 jobs:
   release:
@@ -19,7 +23,8 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version-file: go.mod
+        go-version-file: wg-admin/go.mod
+        cache-dependency-path: wg-admin/go.mod
         cache: true
 
     - name: Run tests
@@ -40,8 +45,8 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         files: |
-          wg-admin-linux-amd64
-          wg-admin-linux-arm64
+          wg-admin/wg-admin-linux-amd64
+          wg-admin/wg-admin-linux-arm64
           wgctl-linux-amd64
           wgctl-linux-arm64
-          SHA256SUMS
+          wg-admin/SHA256SUMS

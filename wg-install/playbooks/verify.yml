@@ -94,13 +94,13 @@
       failed_when: "'wg-ru-eu' in ru_server_default.stdout"
 
     - name: Check client traffic to foreign IP uses EU tunnel
-      ansible.builtin.command: ip route get 1.1.1.1 iif wg-ru-clients from 10.245.80.10
+      ansible.builtin.command: ip route get 1.1.1.1 iif wg-ru-clients from {{ domain_ru_client_route_src | default('10.245.80.10') }}
       changed_when: false
       register: ru_client_foreign
       failed_when: "'wg-ru-eu' not in ru_client_foreign.stdout"
 
     - name: Check client traffic to RU IP uses WAN
-      ansible.builtin.command: ip route get 93.158.134.0 iif wg-ru-clients from 10.245.80.10
+      ansible.builtin.command: ip route get 93.158.134.0 iif wg-ru-clients from {{ domain_ru_client_route_src | default('10.245.80.10') }}
       changed_when: false
       register: ru_client_ru
       failed_when: public_interface not in ru_client_ru.stdout
@@ -122,7 +122,7 @@
       failed_when: ru_vpn_routes.stdout_lines | length == 0
 
     - name: Check tunnel to EU is reachable
-      ansible.builtin.command: ping -c 2 -W 2 10.245.81.2
+      ansible.builtin.command: ping -c 2 -W 2 {{ (wg_tunnel_eu_ipv4 | default('10.245.81.2/30')).split('/')[0] }}
       changed_when: false
 
     - name: Check dnsmasq is active
