@@ -1,0 +1,21 @@
+# config.yaml — логика бота (без секретов).
+# Секреты и пути на хосте: env.example → .env
+# Пути внутри контейнера (CLIENT_DIR, USERS_FILE, WG_ADMIN_SOCKET) — defaults в config.py.
+
+WG_SUBNET: "10.245.80.0/24"
+WG_SUBNET_V6: "fd66:66::/64"
+
+# WG_BACKEND: "amneziawg-docker"  # По умолчанию wireguard.
+
+# Client .conf
+# Для AmneziaWG укажите файл шаблона wgctl рядом с config.yaml.
+# CLIENT_PROFILE_TEMPLATE: "amneziawg-client.conf.template"
+SERVER_ENDPOINT: "vpn.example.com"
+WG_CLIENT_PORT: 443
+WG_MTU: 1420
+WG_DNS: "10.245.80.1"
+CLIENT_ALLOWED_IPS: "0.0.0.0/0, ::/0"
+PERSISTENT_KEEPALIVE: 25
+
+ALLOWED_USERS:
+  - 123456789
