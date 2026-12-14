@@ -208,9 +208,11 @@ inventory:
 ```yaml
 wg_artifact_source: release
 wg_tools_release_version: v0.2.2  # Один релиз для wg-admin и wgctl
-wg_mon_release_version: v0.1.1
-wg_bot_release_version: v0.3.4
+wg_mon_release_version: v0.2.0
+wg_bot_release_version: v0.4.0
 ```
+
+Для отчёта «Нагрузка VPN» (`/vpnload`) используйте эти версии и настройте [`WG_MON_SOCKET`](../wg-mon/README.md#запуск) в `wg-bot`.
 
 RU-шлюз скачивает Linux-бинарники для своей архитектуры из
 [Nikkurer/wg-stack Releases](https://github.com/Nikkurer/wg-stack/releases)
