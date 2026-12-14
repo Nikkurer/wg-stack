@@ -13,6 +13,8 @@ wg_client_ipv4_prefix: "10.245.80.0/24"
 wg_tunnel_ipv4_prefix: "10.245.81.0/30"
 
 wg_client_ipv6_prefix: "fd66:66::/64"
+# Для wg-admin с поддержкой -ip-pool-v6 раскомментируйте следующую строку.
+# wg_admin_ip_pool_v6: "{{ wg_client_ipv6_prefix }}"
 wg_tunnel_ipv6_prefix: "fd66:67::/64"
 
 wg_key_map:

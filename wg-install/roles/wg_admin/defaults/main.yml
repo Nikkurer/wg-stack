@@ -12,6 +12,7 @@ wg_admin_socket_group: wg-admin
 wg_admin_allowed_uids: ''
 wg_admin_group_members: []
 wg_admin_ip_pool: "{{ wg_client_ipv4_prefix }}"
+wg_admin_ip_pool_v6: ""
 wg_admin_ip_exclude: ''
 wg_admin_backup_retain: 20
 wg_admin_systemd_unit: wg-admin.service

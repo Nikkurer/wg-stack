@@ -17,3 +17,5 @@
   failed_when: >-
     wg_admin_help.rc != 0 or '-render-only' not in (wg_admin_help.stderr + wg_admin_help.stdout)
     or '-backend' not in (wg_admin_help.stderr + wg_admin_help.stdout)
+    or (wg_admin_ip_pool_v6 | default('') | length > 0
+        and '-ip-pool-v6' not in (wg_admin_help.stderr + wg_admin_help.stdout))

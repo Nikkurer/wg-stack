@@ -8,7 +8,7 @@ ConditionPathExists=!{{ wg_admin_config_dir }}/.render-pending
 Type=simple
 User=root
 Group={{ wg_admin_socket_group }}
-ExecStart={{ wg_admin_install_path }} {{ wg_admin_cli_args | map('quote') | join(' ') }} -socket {{ wg_admin_socket }} -socket-group {{ wg_admin_socket_group }} -backup-retain {{ wg_admin_backup_retain }} -reconcile-on-start=true -reconcile-source storage{% if wg_admin_ip_pool %} -ip-pool {{ wg_admin_ip_pool }}{% endif %}{% if wg_admin_ip_exclude %} -ip-exclude {{ wg_admin_ip_exclude }}{% endif %}{% if wg_admin_allowed_uids_resolved %} -allowed-uids {{ wg_admin_allowed_uids_resolved }}{% endif %}
+ExecStart={{ wg_admin_install_path }} {{ wg_admin_cli_args | map('quote') | join(' ') }} -socket {{ wg_admin_socket }} -socket-group {{ wg_admin_socket_group }} -backup-retain {{ wg_admin_backup_retain }} -reconcile-on-start=true -reconcile-source storage{% if wg_admin_ip_pool %} -ip-pool {{ wg_admin_ip_pool }}{% endif %}{% if wg_admin_ip_pool_v6 %} -ip-pool-v6 {{ wg_admin_ip_pool_v6 | quote }}{% endif %}{% if wg_admin_ip_exclude %} -ip-exclude {{ wg_admin_ip_exclude }}{% endif %}{% if wg_admin_allowed_uids_resolved %} -allowed-uids {{ wg_admin_allowed_uids_resolved }}{% endif %}
 
 RuntimeDirectory=wg-admin
 RuntimeDirectoryMode=0750
