@@ -2,3 +2,4 @@
 wg_mon_release_version: ''
 wg_mon_enabled: false
 wg_mon_binary_src: ''
+wg_health_enabled: false

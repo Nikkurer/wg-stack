@@ -29,3 +29,7 @@ domain_ru_upstream_dns:
   - 1.1.1.1
 domain_ru_upstream_dns6:
   - 2001:4860:4860::8888
+
+# Requires wg-admin ownership, wgctl, domain_ru and a wg-mon build with --health-file.
+# wg_mon_enabled: true
+# wg_health_enabled: true

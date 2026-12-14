@@ -1,0 +1,15 @@
+[Unit]
+Description=Check the VPN gateways and client egress
+After=wg-health-client.service
+
+[Service]
+Type=oneshot
+Group=wg-mon
+UMask=0027
+ExecStart=/usr/bin/python3 -B /opt/wg-health/probe.py /etc/wg-health/targets.json /var/lib/wg-health/status.json
+TimeoutStartSec=58
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/wg-health

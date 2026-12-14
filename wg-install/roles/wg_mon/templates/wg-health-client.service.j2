@@ -1,0 +1,14 @@
+[Unit]
+Description=Isolated AmneziaWG monitoring client
+After=docker.service network-online.target amneziawg-wg-ru-clients.service
+Requires=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/docker run --rm --name wg-health-client --network bridge --cap-add NET_ADMIN --device /dev/net/tun --sysctl net.ipv6.conf.all.disable_ipv6=0 --dns {{ domain_ru_dns_address | default('10.245.80.1') }} -v /etc/wg-health/wg-health.conf:/etc/wg-health.conf:ro -v /opt/wg-health/start-client.sh:/start:ro --entrypoint /bin/sh {{ amneziawg_image }} /start
+ExecStop=-/usr/bin/docker stop -t 5 wg-health-client
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

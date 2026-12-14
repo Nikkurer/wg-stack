@@ -22,6 +22,7 @@
   changed_when: false
   failed_when: >-
     wg_mon_help.rc != 0 or
+    (wg_health_enabled | bool and '-health-file' not in (wg_mon_help.stdout + wg_mon_help.stderr)) or
     not ((wg_mon_help.stdout_lines + wg_mon_help.stderr_lines)
     | select('match', '^\s*--?admin-socket(\s|$)') | list | length > 0)
 
@@ -71,3 +72,21 @@
   until: wg_mon_socket_status.stat.issock | default(false)
   retries: 15
   delay: 1
+
+- name: Configure VPN health checks
+  ansible.builtin.import_tasks: health.yml
+  when: wg_health_enabled | bool
+
+- name: Check for previously installed probe units
+  ansible.builtin.stat:
+    path: /etc/systemd/system/wg-health.timer
+  register: health_timer
+  when: not wg_health_enabled | bool
+
+- name: Stop disabled probes without revoking the archived client
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: [wg-health.timer, wg-health-client.service]
+  when: not wg_health_enabled | bool and health_timer.stat.exists

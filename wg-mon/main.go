@@ -186,7 +186,7 @@ func (s *store) handleReport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func serve(ctx context.Context, s *store, admin adminClient, path, dbPath string) error {
+func serve(ctx context.Context, s *store, admin adminClient, path, dbPath, healthPath string) error {
 	lockPath := strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".lock"
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -217,8 +217,13 @@ func serve(ctx context.Context, s *store, admin adminClient, path, dbPath string
 	if err := os.Chmod(path, 0660); err != nil {
 		return err
 	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleReport)
+	if healthPath != "" {
+		mux.HandleFunc("GET /v1/health", healthHandler(healthPath))
+	}
 	server := &http.Server{
-		Handler: http.HandlerFunc(s.handleReport), ReadHeaderTimeout: 10 * time.Second,
+		Handler: mux, ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
@@ -263,9 +268,11 @@ func run(ctx context.Context, args []string) error {
 	options := flag.NewFlagSet(command, flag.ContinueOnError)
 	interval := int64(60)
 	adminPath := defaultAdminSocket
+	var healthPath string
 	socketPath := "/run/wg-mon/wg-mon.sock"
 	switch command {
 	case "serve":
+		options.StringVar(&healthPath, "health-file", "", "optional VPN probe status JSON")
 		options.StringVar(&socketPath, "socket", socketPath, "reporting Unix socket")
 		fallthrough
 	case "checkpoint":
@@ -299,7 +306,7 @@ func run(ctx context.Context, args []string) error {
 	defer admin.http.CloseIdleConnections()
 	switch command {
 	case "serve":
-		return serve(ctx, s, admin, socketPath, *dbPath)
+		return serve(ctx, s, admin, socketPath, *dbPath, healthPath)
 	case "checkpoint":
 		snap, err := admin.read(ctx)
 		if err != nil {

@@ -1,0 +1,86 @@
+---
+- name: Require RU domain routing for the dedicated VPN client
+  ansible.builtin.assert:
+    that:
+      - domain_ru_enabled | default(true) | bool
+      - "'ru' in (domain_ru_tlds | default(['ru']))"
+      - public_ipv4 is defined
+      - wg_admin_ip_pool_v6 | default('') | length == 0 or hostvars[groups['eu'] | first].public_ipv6 is defined
+
+- name: Prepare probe files and private client archive
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /opt/wg-health, group: root, mode: '0755'}
+    - {path: /etc/wg-health, group: root, mode: '0700'}
+    - {path: /var/lib/wg-health, group: wg-mon, mode: '0750'}
+
+- name: Issue the dedicated peer once via wg-admin
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/wgctl
+      - --socket
+      - "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
+      - --archive-dir
+      - /etc/wg-health
+      - --json
+      - client
+      - add
+      - wg-health
+      - --archive
+    creates: /etc/wg-health/wg-health.conf
+  no_log: true
+  register: health_profile
+
+- name: Install health executables
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/opt/wg-health/{{ item.dest }}"
+    mode: '0755'
+    owner: root
+    group: root
+  loop:
+    - {src: start-client.sh, dest: start-client.sh}
+    - {src: probe.py, dest: probe.py}
+    - {src: "{{ playbook_dir }}/../scripts/check-client-egress.py", dest: client_egress.py}
+  register: health_scripts
+
+- name: Configure health targets
+  ansible.builtin.copy:
+    dest: /etc/wg-health/targets.json
+    mode: '0600'
+    content: "{{ targets | to_nice_json }}"
+  vars:
+    eu: "{{ hostvars[groups['eu'] | first] }}"
+    targets:
+      container: wg-health-client
+      gateway: "{{ (wg_ru_clients_ipv4 | default('10.245.80.1/24')).split('/')[0] }}"
+      tunnel: "{{ (wg_tunnel_eu_ipv4 | default('10.245.81.2/30')).split('/')[0] }}"
+      dns: "{{ domain_ru_dns_address | default('10.245.80.1') }}"
+      domain: "{{ domain_ru_verify_domain | default('nic.ru') }}"
+      poll: "{{ domain_ru_poll_interval | default(2) | int }}"
+      eu4: "{{ eu.public_ipv4 }}"
+      eu6: "{{ eu.public_ipv6 if wg_admin_ip_pool_v6 | default('') else '' }}"
+      ru4: "{{ public_ipv4 }}"
+      eu_url: "{{ wg_verify_url | default('https://ifconfig.me/ip') }}"
+      ru_url: "{{ wg_verify_ru_url | default('https://myip.ru/index_small.php') }}"
+
+- name: Install probe services
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: '0644'
+  loop: [wg-health-client.service, wg-health.service, wg-health.timer]
+  register: health_units
+
+- name: Run dedicated client and schedule checks
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if health_units.changed or health_profile.changed or health_scripts.changed else 'started' }}"
+  loop: [wg-health-client.service, wg-health.timer]
