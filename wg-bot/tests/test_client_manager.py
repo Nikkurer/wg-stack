@@ -19,7 +19,6 @@ def bot_config(tmp_path):
         wg_subnet="10.245.80.0/24",
         telegram_token="token",
         allowed_users=[1],
-        wg_subnet_v6="fd66:66::/64",
         server_public_key="SERVER_PUB_KEY",
         server_endpoint="vpn.example.com",
         wg_dns="10.245.80.1",
@@ -57,10 +56,6 @@ class TestClientManager:
         v4, v6 = manager.parse_peer_ips(["10.245.80.2/32"])
         assert v4 == "10.245.80.2/32"
         assert v6 is None
-
-    def test_derive_ipv6_from_ipv4(self, manager):
-        v6 = manager.derive_ipv6_from_ipv4("10.245.80.10/32")
-        assert v6 == "fd66:66::a/128"
 
     def test_build_client_conf(self, manager):
         conf = manager.build_client_conf(

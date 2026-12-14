@@ -22,7 +22,6 @@ def bot_config(tmp_path):
         wg_subnet="10.245.80.0/24",
         telegram_token="token",
         allowed_users=[1],
-        wg_subnet_v6="fd66:66::/64",
         server_public_key="SERVER_PUB_KEY",
         server_endpoint="vpn.example.com",
     )
@@ -40,13 +39,7 @@ def wg_admin():
     mock.list_peers.return_value = []
 
     async def add_peer(*, public_key, description, **kwargs):
-        mock.list_peers.return_value.append(PeerInfo(public_key, ["10.245.80.2/32"], description))
-
-    async def update_peer(*, public_key, allowed_ips):
-        peers = mock.list_peers.return_value
-        for index, peer in enumerate(peers):
-            if peer.public_key == public_key:
-                peers[index] = replace(peer, allowed_ips=allowed_ips)
+        mock.list_peers.return_value.append(PeerInfo(public_key, ["10.245.80.2/32", "fd66:66::beef/128"], description))
 
     async def rotate_peer(old_public_key, new_public_key):
         peers = mock.list_peers.return_value
@@ -55,7 +48,6 @@ def wg_admin():
                 peers[index] = replace(peer, public_key=new_public_key)
 
     mock.add_peer.side_effect = add_peer
-    mock.update_peer.side_effect = update_peer
     mock.rotate_peer.side_effect = rotate_peer
     return mock
 
@@ -98,10 +90,10 @@ class TestClientService:
         assert call.kwargs["public_key"] == "pub"
         assert call.kwargs["description"] == "alice"
         assert "allowed_ips" not in call.kwargs
-        wg_admin.update_peer.assert_awaited_once()
+        wg_admin.update_peer.assert_not_awaited()
         assert result.record.name == "alice"
         assert result.record.client_ip == "10.245.80.2/32"
-        assert result.record.client_ip_v6 == "fd66:66::2/128"
+        assert result.record.client_ip_v6 == "fd66:66::beef/128"
         assert result.record.owner == ACTOR_ID
         assert "PrivateKey = priv" in result.conf_text
         assert "PublicKey = LIVE_SERVER_KEY" in result.conf_text
@@ -137,7 +129,7 @@ class TestClientService:
     @pytest.mark.asyncio
     async def test_delete_client(self, service, wg_admin, um):
         wg_admin.list_peers.return_value = [
-            PeerInfo(public_key="pub", allowed_ips=["10.245.80.2/32"], description="carol")
+            PeerInfo(public_key="pub", allowed_ips=["10.245.80.2/32", "fd66:66::beef/128"], description="carol")
         ]
         with patch.object(
             service.clients, "generate_keypair", return_value=("priv", "pub")
@@ -165,7 +157,7 @@ class TestClientService:
     @pytest.mark.asyncio
     async def test_rotate_client(self, service, wg_admin, um):
         wg_admin.list_peers.return_value = [
-            PeerInfo(public_key="pub1", allowed_ips=["10.245.80.2/32"], description="dave")
+            PeerInfo(public_key="pub1", allowed_ips=["10.245.80.2/32", "fd66:66::beef/128"], description="dave")
         ]
         with patch.object(
             service.clients, "generate_keypair", side_effect=[("priv1", "pub1"), ("priv2", "pub2")]

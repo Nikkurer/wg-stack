@@ -205,13 +205,6 @@ class ClientService:
         try:
             peer = await self._apply_issue(issue)
             client_ip, client_ip_v6 = self.clients.parse_peer_ips(peer.allowed_ips)
-            if not issue.reissue and not issue.old_public_key and self.cfg.wg_subnet_v6 and client_ip and not client_ip_v6:
-                ipv6 = self.clients.derive_ipv6_from_ipv4(client_ip)
-                await self.wg_admin.update_peer(
-                    public_key=issue.public_key, allowed_ips=[*peer.allowed_ips, ipv6]
-                )
-                peer = await self._get_peer_by_pubkey(issue.public_key)
-                client_ip, client_ip_v6 = self.clients.parse_peer_ips(peer.allowed_ips)
             if issue.reissue:
                 status = await self.wg_admin.interface_status()
                 active = next((item for item in status.peers if item.public_key == issue.public_key), None)

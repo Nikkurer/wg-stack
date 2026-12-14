@@ -281,7 +281,6 @@ After=network.target wg-quick@wg-ru-clients.service
 # --- WireGuard (из wg-install inventory) ---
 WG_INTERFACE: wg-ru-clients
 WG_SUBNET: "10.245.80.0/24"
-WG_SUBNET_V6: "fd66:66::/64"
 
 # --- Клиентские артефакты ---
 CLIENT_DIR: /var/lib/wg/clients
@@ -309,7 +308,6 @@ ALLOWED_USERS:                          # superadmin Telegram IDs
 | wg-install (`group_vars`) | wg-bot config |
 |---------------------------|---------------|
 | `wg_client_ipv4_prefix` | `WG_SUBNET` |
-| `wg_client_ipv6_prefix` | `WG_SUBNET_V6` |
 | `wg_client_port` | `WG_CLIENT_PORT` |
 | `wg_mtu` | `WG_MTU` |
 | `public_ipv4` (ru) / DNS hostname | `SERVER_ENDPOINT` |

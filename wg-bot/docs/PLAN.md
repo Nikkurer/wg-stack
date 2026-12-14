@@ -23,7 +23,7 @@
 1. Расширить `LoadConfig()` / вынести в `config.py`:
    - обязательные: `WG_INTERFACE`, `CLIENT_DIR`, `WG_SUBNET`, `TELEGRAM_TOKEN`, `ALLOWED_USERS`
    - новые обязательные для v2: `WG_ADMIN_SOCKET`, `SERVER_PUBLIC_KEY`, `SERVER_ENDPOINT`
-   - опциональные: `WG_SUBNET_V6`, `WG_CLIENT_PORT`, `WG_MTU`, `WG_DNS`, `CLIENT_ALLOWED_IPS`, `PERSISTENT_KEEPALIVE`, `USERS_FILE`
+   - опциональные: `WG_CLIENT_PORT`, `WG_MTU`, `WG_DNS`, `CLIENT_ALLOWED_IPS`, `PERSISTENT_KEEPALIVE`, `USERS_FILE`
 2. Env overrides: `TELEGRAM_TOKEN`, `USERS_FILE`, `WG_ADMIN_SOCKET`
 3. Обновить `config.yaml.example`, добавить тесты загрузки конфига
 

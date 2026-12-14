@@ -55,7 +55,7 @@ class ProfileIssue:
 
 
 class ClientManager:
-    """Keygen, IP allocation, client conf и файлы в CLIENT_DIR."""
+    """Keygen, адреса из wg-admin, client conf и файлы в CLIENT_DIR."""
 
     def __init__(
         self,
@@ -67,9 +67,6 @@ class ClientManager:
         self.cfg = cfg
         self.client_dir = cfg.client_dir
         self.wg_subnet = ipaddress.ip_network(cfg.wg_subnet)
-        self.wg_subnet_v6 = (
-            ipaddress.ip_network(cfg.wg_subnet_v6) if cfg.wg_subnet_v6 else None
-        )
         self.logger = logger or logging.getLogger("client_manager")
 
         os.makedirs(self.client_dir, exist_ok=True)
@@ -136,17 +133,6 @@ class ClientManager:
         if not ipv4 and not ipv6:
             raise ClientManagerError("Peer has no address in allowed_ips")
         return ", ".join(ipv4), ", ".join(ipv6) or None
-
-    def derive_ipv6_from_ipv4(self, client_ip: str) -> Optional[str]:
-        """Строит IPv6 клиента по последнему октету IPv4 (fd66:66::N/128)."""
-        if not self.wg_subnet_v6:
-            return None
-        host = client_ip.split(",", 1)[0].split("/")[0]
-        last = int(host.split(".")[-1])
-        v6 = ipaddress.ip_address(int(self.wg_subnet_v6.network_address) + last)
-        if v6 not in self.wg_subnet_v6:
-            raise ClientManagerError(f"IPv6 {v6} is outside configured subnet")
-        return f"{v6}/128"
 
     def build_client_conf(
         self,

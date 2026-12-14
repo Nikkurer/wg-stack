@@ -46,7 +46,6 @@ class BotConfig:
 
     # v2 / wg-install RU
     wg_admin_socket: str = "/run/wg-admin/wg-admin.sock"
-    wg_subnet_v6: Optional[str] = None
     server_endpoint: Optional[str] = None
     wg_client_port: int = 443
     wg_mtu: int = 1420
@@ -71,7 +70,6 @@ class BotConfig:
             "SERVER_PUBLIC_KEY": self.server_public_key,
             "SERVER_IP": self.server_ip,
             "WG_ADMIN_SOCKET": self.wg_admin_socket,
-            "WG_SUBNET_V6": self.wg_subnet_v6,
             "SERVER_ENDPOINT": self.server_endpoint,
             "WG_CLIENT_PORT": self.wg_client_port,
             "WG_MTU": self.wg_mtu,
@@ -169,7 +167,6 @@ def load_config(path: str, *, check_client_dir: bool = True) -> BotConfig:
         server_public_key=_optional_str(raw.get("SERVER_PUBLIC_KEY")),
         server_ip=_optional_str(raw.get("SERVER_IP")),
         wg_admin_socket=str(raw.get("WG_ADMIN_SOCKET", DEFAULT_WG_ADMIN_SOCKET)),
-        wg_subnet_v6=_optional_str(raw.get("WG_SUBNET_V6")),
         server_endpoint=_optional_str(raw.get("SERVER_ENDPOINT")),
         wg_client_port=int(raw.get("WG_CLIENT_PORT", 443)),
         wg_mtu=int(raw.get("WG_MTU", 1420)),

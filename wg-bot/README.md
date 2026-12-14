@@ -99,3 +99,10 @@ Slash-команды (fallback): `/addclient`, `/removeclient`, `/rotateclient`,
 ```bash
 uv run pytest tests/ -v
 ```
+
+### Миграция выдачи IPv6
+
+Перед обновлением бота включите второй пул в [wg-admin через wg-install](../wg-install/README.md#автоматическая-выдача-двух-адресов),
+если клиентам нужен IPv6. Бот переносит адреса из `allowed_ips` в профиль
+без дополнительного запроса на изменение peer. Старый параметр `WG_SUBNET_V6`
+игнорируется. Если API выдаёт только IPv4, в профиле будет только IPv4.

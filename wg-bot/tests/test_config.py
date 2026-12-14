@@ -52,14 +52,12 @@ class TestLoadConfig:
 
     def test_load_v2_fields(self, config_file):
         path = config_file(
-            WG_SUBNET_V6="fd66:66::/64",
             SERVER_ENDPOINT="vpn.example.com",
             SERVER_PUBLIC_KEY="abc123",
             WG_DNS="10.245.80.1",
             USERS_FILE="/app/state/users.json",
         )
         cfg = load_config(str(path))
-        assert cfg.wg_subnet_v6 == "fd66:66::/64"
         assert cfg.server_endpoint == "vpn.example.com"
         assert cfg.client_endpoint() == "vpn.example.com:443"
         assert cfg.users_file == "/app/state/users.json"
