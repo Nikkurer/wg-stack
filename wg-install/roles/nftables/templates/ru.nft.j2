@@ -25,6 +25,10 @@ table inet filter {
   chain forward {
     type filter hook forward priority filter; policy drop;
 
+    # Match the destination even when policy routing selects the EU tunnel.
+    iifname "wg-ru-clients" ip daddr {{ wg_client_ipv4_prefix }} counter drop
+    iifname "wg-ru-clients" ip6 daddr {{ wg_client_ipv6_prefix }} counter drop
+
     ct state established,related accept
     iifname "wg-ru-clients" oifname "wg-ru-eu" accept
     iifname "wg-ru-eu" oifname "wg-ru-clients" accept

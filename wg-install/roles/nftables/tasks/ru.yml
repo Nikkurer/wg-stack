@@ -16,6 +16,7 @@
   ansible.builtin.template:
     src: ru.nft.j2
     dest: /etc/nftables.conf
+    validate: /usr/sbin/nft -c -f %s
     owner: root
     group: root
     mode: "0644"
