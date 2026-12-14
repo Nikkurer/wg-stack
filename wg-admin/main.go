@@ -45,6 +45,7 @@ func main() {
 	reconcileOnStart := flag.Bool("reconcile-on-start", true, "Reconcile drift on startup")
 	reconcileSource := flag.String("reconcile-source", "storage", "Drift reconciliation source: storage (storage->wg) or wg (wg->storage)")
 	ipPool := flag.String("ip-pool", "", "IPv4/IPv6 CIDR for automatic peer IP allocation (default: inferred from Address in base config)")
+	ipPoolV6 := flag.String("ip-pool-v6", "", "Optional IPv6 CIDR paired with the primary IPv4 pool")
 	ipExclude := flag.String("ip-exclude", "", "Comma-separated host IPs excluded from automatic allocation")
 	flag.Parse()
 
@@ -112,7 +113,7 @@ func main() {
 			}
 		}
 	}
-	poolCfg := ippool.Config{PoolCIDR: *ipPool, Exclude: ipExcludeList}
+	poolCfg := ippool.Config{PoolCIDR: *ipPool, PoolV6: *ipPoolV6, Exclude: ipExcludeList}
 	configManager := config.NewManagerWithPaths(*configDir, *systemConfigDir, *interfaceName, peerStorage, wgManager, logger, poolCfg)
 	if *renderOnly {
 		if err := configManager.RenderAWG(); err != nil {

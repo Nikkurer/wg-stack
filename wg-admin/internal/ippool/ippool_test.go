@@ -93,3 +93,24 @@ func TestBuildReport(t *testing.T) {
 		t.Fatalf("peers = %+v", report.Peers)
 	}
 }
+
+func TestAllocatePeerDualStack(t *testing.T) {
+	base := testBaseConfig + "Address = fd66::1/64\n"
+	cfg := Config{PoolV6: "fd66::/64", Exclude: []string{"fd66::2"}}
+	peers := []*storage.Peer{{AllowedIPs: []string{"fd66::3/128"}}}
+	ips, err := AllocatePeer(cfg, base, peers)
+	if err != nil || strings.Join(ips, ",") != "10.245.80.2/32,fd66::4/128" {
+		t.Fatal(ips, err)
+	}
+	for _, pool := range []string{"fd66::/127", "invalid", "10.0.0.0/24", "fd66::1/64"} {
+		cfg.PoolV6 = pool
+		if ips, err := AllocatePeer(cfg, base, peers); err == nil || ips != nil {
+			t.Fatal(pool, ips, err)
+		}
+	}
+	cfg.PoolV6 = "fd66::/64"
+	cfg.Exclude = []string{"fd66::/64"}
+	if ips, err := AllocatePeer(cfg, base, nil); err == nil || ips != nil {
+		t.Fatal(ips, err)
+	}
+}

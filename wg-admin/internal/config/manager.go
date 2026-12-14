@@ -382,16 +382,16 @@ func (m *Manager) validateAllowedIPsForPeer(allowedIPs []string, excludeKey stri
 	return nil
 }
 
-func (m *Manager) allocatePeerIPLocked() (string, error) {
+func (m *Manager) allocatePeerIPLocked() ([]string, error) {
 	baseConfig, err := m.readBaseConfig()
 	if err != nil {
-		return "", fmt.Errorf("failed to read base config: %w", err)
+		return nil, fmt.Errorf("failed to read base config: %w", err)
 	}
 	peers, err := m.peerStorage.ListAll()
 	if err != nil {
-		return "", fmt.Errorf("failed to list peers: %w", err)
+		return nil, fmt.Errorf("failed to list peers: %w", err)
 	}
-	return ippool.AllocateNext(m.ipPool, baseConfig, peers)
+	return ippool.AllocatePeer(m.ipPool, baseConfig, peers)
 }
 
 // ListAllocatedIPs returns server and peer IP allocations for the configured pool.
@@ -419,11 +419,11 @@ func (m *Manager) AddPeer(peer *storage.Peer) error {
 	}
 
 	if len(peer.AllowedIPs) == 0 {
-		ip, err := m.allocatePeerIPLocked()
+		ips, err := m.allocatePeerIPLocked()
 		if err != nil {
 			return fmt.Errorf("failed to allocate peer ip: %w", err)
 		}
-		peer.AllowedIPs = []string{ip}
+		peer.AllowedIPs = ips
 	}
 
 	if err := m.validateAllowedIPsForPeer(peer.AllowedIPs, ""); err != nil {

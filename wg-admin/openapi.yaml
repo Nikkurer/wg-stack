@@ -670,6 +670,10 @@ components:
           type: string
           description: Пул для автоматического выделения (CIDR)
           example: 10.245.80.0/24
+        pool_v6:
+          type: string
+          description: Дополнительный IPv6-пул для dual-stack
+          example: "fd66:66::/64"
         server:
           type: array
           description: Address из base config интерфейса

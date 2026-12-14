@@ -185,6 +185,8 @@ Flags:
         Drift reconciliation source: storage or wg (default "storage")
   -ip-pool string
         CIDR for automatic peer IP allocation (default: inferred from Address in base config)
+  -ip-pool-v6 string
+        Optional IPv6 network paired with the primary IPv4 pool
   -ip-exclude string
         Comma-separated host IPs excluded from automatic allocation
 ```
@@ -226,13 +228,18 @@ Mutating endpoints (`POST` с изменением состояния) могу�
 
 Гибридный режим:
 
-1. **Автоматически** — не передавайте `allowed_ips` в `POST /peer/add`, сервис выделит следующий свободный `/32` из пула.
+1. **Автоматически** — не передавайте `allowed_ips` в `POST /peer/add`, сервис выделит следующий свободный адрес из основного пула.
 2. **Вручную** — передайте `allowed_ips` как раньше.
 
 Пул определяется так:
 
 - явно через `-ip-pool 10.245.80.0/24`, или
 - автоматически из `Address` в `{interface}.base.conf` (например `Address = 10.245.80.1/24` → пул `10.245.80.0/24`).
+
+Для dual-stack задайте `-ip-pool 10.245.80.0/24 -ip-pool-v6 fd66:66::/64`.
+Один запрос создаёт peer с двумя независимо выбранными адресами (`/32` и `/128`).
+Если один пул исчерпан, peer не создаётся. Явные `allowed_ips` и существующие peer-ы не меняются.
+В ответе `GET /ip/allocated` дополнительный пул отображается в `data.pool_v6`.
 
 Исключения из автовыделения: `-ip-exclude 10.245.80.5,10.245.80.6`.
 

@@ -14,6 +14,7 @@ import (
 type Config struct {
 	// PoolCIDR is the allocation pool (e.g. 10.245.80.0/24). Empty = infer from first Address in base config.
 	PoolCIDR string
+	PoolV6   string
 	// Exclude holds host IPs never assigned to peers (in addition to server addresses).
 	Exclude []string
 }
@@ -27,9 +28,10 @@ type PeerAllocation struct {
 
 // AllocatedReport is the response for GET /ip/allocated.
 type AllocatedReport struct {
-	Pool   string             `json:"pool"`
-	Server []string           `json:"server"`
-	Peers  []PeerAllocation   `json:"peers"`
+	Pool   string           `json:"pool"`
+	PoolV6 string           `json:"pool_v6,omitempty"`
+	Server []string         `json:"server"`
+	Peers  []PeerAllocation `json:"peers"`
 }
 
 // ParseAddresses extracts Address= lines from a WireGuard [Interface] config section.
@@ -101,10 +103,31 @@ func BuildReport(cfg Config, baseConfig string, peers []*storage.Peer) (*Allocat
 	}
 
 	return &AllocatedReport{
-		Pool:   pool,
+		Pool: pool, PoolV6: cfg.PoolV6,
 		Server: append([]string(nil), server...),
 		Peers:  peerItems,
 	}, nil
+}
+
+// AllocatePeer resolves both addresses before the manager persists the peer.
+func AllocatePeer(cfg Config, base string, peers []*storage.Peer) ([]string, error) {
+	first, err := AllocateNext(cfg, base, peers)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.PoolV6 == "" {
+		return []string{first}, nil
+	}
+	v6, err := netip.ParsePrefix(cfg.PoolV6)
+	if strings.Contains(first, ":") || err != nil || !v6.Addr().Is6() || v6.Addr().Is4In6() || v6 != v6.Masked() {
+		return nil, fmt.Errorf("dual-stack requires an IPv4 primary pool and an IPv6 network in -ip-pool-v6")
+	}
+	cfg.PoolCIDR = cfg.PoolV6
+	second, err := AllocateNext(cfg, base, peers)
+	if err != nil {
+		return nil, err
+	}
+	return []string{first, second}, nil
 }
 
 // AllocateNext picks the next free /32 (IPv4) or /128 (IPv6) in the pool.
@@ -133,23 +156,30 @@ func AllocateNext(cfg Config, baseConfig string, peers []*storage.Peer) (string,
 		suffix = "/128"
 	}
 
-	for addr := prefix.Addr(); prefix.Contains(addr); addr = addr.Next() {
-		if !addr.IsValid() {
-			break
-		}
-		if addr == prefix.Addr() && prefix.Bits() < addr.BitLen() {
-			continue // skip network address
-		}
-		if isBroadcast(addr, prefix) {
-			continue
-		}
-		candidate := addr.String() + suffix
-		if overlapsAny(candidate, occupied) {
-			continue
-		}
-		return candidate, nil
+	// Skip entire occupied subnets, including potentially large IPv6 ranges.
+	addr := prefix.Addr()
+	if prefix.Bits() < addr.BitLen() {
+		addr = addr.Next()
 	}
-
+search:
+	for addr.IsValid() && prefix.Contains(addr) && !isBroadcast(addr, prefix) {
+		for _, raw := range occupied {
+			block, err := netip.ParsePrefix(raw)
+			if err != nil {
+				return "", fmt.Errorf("invalid occupied prefix: %w", err)
+			}
+			if block.Contains(addr) {
+				last := block.Masked().Addr().AsSlice()
+				for bit := block.Bits(); bit < len(last)*8; bit++ {
+					last[bit/8] |= 1 << (7 - bit%8)
+				}
+				end, _ := netip.AddrFromSlice(last)
+				addr = end.Next()
+				continue search
+			}
+		}
+		return addr.String() + suffix, nil
+	}
 	return "", fmt.Errorf("no free IP addresses in pool %s", pool)
 }
 
@@ -198,19 +228,6 @@ func occupiedCIDRs(server []string, peers []*storage.Peer, exclude []string) ([]
 		occupied = append(occupied, peer.AllowedIPs...)
 	}
 	return occupied, nil
-}
-
-func overlapsAny(candidate string, occupied []string) bool {
-	for _, existing := range occupied {
-		overlap, err := validation.CheckIPOverlap(candidate, existing)
-		if err != nil {
-			continue
-		}
-		if overlap {
-			return true
-		}
-	}
-	return false
 }
 
 func isBroadcast(addr netip.Addr, prefix netip.Prefix) bool {
