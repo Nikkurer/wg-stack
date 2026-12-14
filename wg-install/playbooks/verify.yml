@@ -203,3 +203,5 @@
       register: telego_running
       failed_when: telego_running.stdout | trim != 'true'
       when: telego_enabled | default(false) | bool
+
+- import_playbook: client-egress.yml

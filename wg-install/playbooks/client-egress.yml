@@ -1,0 +1,29 @@
+---
+- name: Verify the exit address from a running AmneziaWG client
+  hosts: localhost:all
+  gather_facts: false
+  vars:
+    exit_node: "{{ hostvars[groups['eu'] | first] }}"
+    client_device: "{{ wg_client_interface | default('wg0') }}"
+    client_container: "{{ wg_verify_container if inventory_hostname == 'localhost' else 'amneziawg-' + client_device }}"
+    check_v6: "{{ wg_verify_ipv6 | default((hostvars[groups['ru'] | first].wg_admin_ip_pool_v6 | default('') | length) > 0) }}"
+  tasks:
+    - name: Check client source addresses beyond EU
+      ansible.builtin.script: >-
+        ../scripts/check-client-egress.py
+        --container {{ client_container | quote }}
+        --interface {{ client_device | quote }}
+        --ipv4 {{ exit_node.public_ipv4 | quote }}
+        {{ ('--ipv6 ' + (exit_node.public_ipv6 | quote)) if check_v6 | bool else '' }}
+        --url {{ wg_verify_url | default('https://ifconfig.me/ip') | quote }}
+      become: "{{ inventory_hostname != 'localhost' }}"
+      changed_when: false
+      register: client_egress
+      when: >-
+        (inventory_hostname == 'localhost' and wg_verify_container is defined)
+        or (wg_verify_container is not defined and inventory_hostname != 'localhost' and wg_client_enabled | default(false) | bool)
+
+    - name: Show verified exit addresses
+      ansible.builtin.debug:
+        var: client_egress.stdout_lines
+      when: client_egress is not skipped
