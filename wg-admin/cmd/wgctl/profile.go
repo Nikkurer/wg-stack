@@ -274,14 +274,11 @@ func (a *app) issue(name string, archive bool, deliver func(issued) error) error
 			return retry(errors.New("не удалось прочитать назначенный адрес"))
 		}
 	}
-	if len(peer.AllowedIPs) != 1 {
-		return retry(errors.New("ожидался один адрес клиента"))
+	addresses, err := clientAddresses(peer.AllowedIPs)
+	if err != nil {
+		return retry(err)
 	}
-	prefix, err := netip.ParsePrefix(peer.AllowedIPs[0])
-	if err != nil || prefix.Bits() != prefix.Addr().BitLen() {
-		return retry(errors.New("некорректный адрес клиента"))
-	}
-	profile := t.render(prefix.String())
+	profile := t.render(addresses)
 	code, err := qr(profile)
 	if err != nil {
 		return retry(err)
@@ -297,4 +294,24 @@ func (a *app) issue(name string, archive bool, deliver func(issued) error) error
 		return retry(err)
 	}
 	return os.Remove(pending)
+}
+
+func clientAddresses(ips []string) (string, error) {
+	if len(ips) < 1 || len(ips) > 2 {
+		return "", errors.New("ожидался один адрес или пара IPv4 и IPv6")
+	}
+	var addresses []string
+	var firstIs4 bool
+	for i, raw := range ips {
+		prefix, err := netip.ParsePrefix(raw)
+		if err != nil || prefix.Bits() != prefix.Addr().BitLen() || prefix.Addr().Is4In6() {
+			return "", errors.New("некорректный адрес клиента")
+		}
+		if i == 1 && firstIs4 == prefix.Addr().Is4() {
+			return "", errors.New("ожидалась пара IPv4 и IPv6")
+		}
+		firstIs4 = prefix.Addr().Is4()
+		addresses = append(addresses, prefix.String())
+	}
+	return strings.Join(addresses, ", "), nil
 }

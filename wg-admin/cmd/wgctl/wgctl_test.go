@@ -66,7 +66,7 @@ func TestIssueAndRecover(t *testing.T) {
 					if len(body) != 2 || req.Method != "POST" {
 						t.Fatal("unexpected registration payload")
 					}
-					peers = append(peers, service.PeerDTO{PublicKey: body["public_key"], Description: body["description"], AllowedIPs: []string{"10.245.80.2/32"}})
+					peers = append(peers, service.PeerDTO{PublicKey: body["public_key"], Description: body["description"], AllowedIPs: []string{"10.245.80.2/32", "fd66::2/128"}})
 					adds++
 					return nil, errors.New("simulated lost response")
 				default:
@@ -92,7 +92,7 @@ func TestIssueAndRecover(t *testing.T) {
 			if err := a.clientCommand(args); err != nil {
 				t.Fatal(err)
 			}
-			if adds != 1 || !strings.Contains(out.String(), "10.245.80.2/32") || strings.Contains(out.String(), "__WGCTL_") {
+			if adds != 1 || !strings.Contains(out.String(), "10.245.80.2/32, fd66::2/128") || strings.Contains(out.String(), "__WGCTL_") {
 				t.Fatal("bad resumed issuance")
 			}
 			if _, err := os.Stat(pending); !os.IsNotExist(err) {
@@ -192,5 +192,18 @@ func TestUnsafePathsAndTemplates(t *testing.T) {
 	}
 	if _, err := secretRead(path + ".link"); err == nil {
 		t.Fatal("followed symlink")
+	}
+}
+
+func TestClientAddresses(t *testing.T) {
+	for _, ips := range [][]string{nil, {"10.0.0.0/24"}, {"::/0"}, {"fd66::1/128", "fd66::2/128"}, {"10.0.0.1/32", "10.0.0.2/32"}} {
+		if _, err := clientAddresses(ips); err == nil {
+			t.Fatal(ips)
+		}
+	}
+	for _, ip := range []string{"10.0.0.1/32", "fd66::1/128"} {
+		if got, err := clientAddresses([]string{ip}); err != nil || got != ip {
+			t.Fatal(got, err)
+		}
 	}
 }

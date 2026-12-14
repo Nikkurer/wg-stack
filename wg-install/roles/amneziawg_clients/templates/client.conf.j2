@@ -22,5 +22,5 @@ HeaderProtectionKey = {{ vault_amneziawg_clients_header_protection_key }}
 [Peer]
 PublicKey = {{ '__WGCTL_SERVER_PUBLIC_KEY__' if wgctl_placeholders | default(false) else vault_amneziawg_ru_clients_public_key }}
 Endpoint = {{ public_ipv4 }}:{{ wg_client_port }}
-AllowedIPs = 0.0.0.0/0
+AllowedIPs = 0.0.0.0/0{{ ", ::/0" if wgctl_placeholders | default(false) and wg_admin_ip_pool_v6 | default("") else "" }}
 PersistentKeepalive = 25
