@@ -1,3 +1,4 @@
+import asyncio
 import argparse
 import logging
 import os
@@ -8,6 +9,7 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
 
+from wg_bot.health import cmd_health, watch_health
 from wg_bot.bootstrap import enrich_from_wg_admin
 from wg_bot.config import ConfigError, load_config
 from wg_bot.peers.service import ClientService
@@ -196,6 +198,7 @@ async def main():
     dp.message.outer_middleware(PrivateChatMiddleware())
     dp.callback_query.outer_middleware(PrivateChatMiddleware())
 
+    dp.message.register(partial(cmd_health, cfg=bot_cfg, um=um), Command("health"))
     dp.message.register(partial(cmd_start, um=um), Command("start"))
     dp.message.register(partial(cmd_help, um=um), Command("help"))
     dp.message.register(
@@ -333,7 +336,11 @@ async def main():
 
     await apply_command_menus(bot, um)
     infoLog.info("Bot starting...")
+    watcher = asyncio.create_task(watch_health(bot, bot_cfg)) if bot_cfg.wg_health_enabled else None
     try:
         await dp.start_polling(bot)
     finally:
+        if watcher:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
         await wg_admin.close()

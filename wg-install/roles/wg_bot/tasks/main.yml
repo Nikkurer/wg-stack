@@ -120,6 +120,7 @@
       TELEGRAM_TOKEN: {{ wg_bot_telegram_token | to_json }}
       {% if wg_mon_enabled | default(false) | bool %}
       WG_MON_SOCKET: /run/wg-mon/wg-mon.sock
+      WG_HEALTH_ENABLED: {{ wg_health_enabled | default(false) | bool | to_json }}
       {% endif %}
   no_log: true
   diff: false

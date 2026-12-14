@@ -18,3 +18,7 @@ PERSISTENT_KEEPALIVE: 25
 
 ALLOWED_USERS:
   - 123456789
+
+# Enable after configuring wg-health.timer and wg-mon on RU.
+# WG_MON_SOCKET: /run/wg-mon/wg-mon.sock
+WG_HEALTH_ENABLED: false

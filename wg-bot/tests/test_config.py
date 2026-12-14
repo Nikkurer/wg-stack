@@ -143,3 +143,9 @@ class TestLoadConfig:
         cfg = load_config(str(config_file(SERVER_IP="1.2.3.4")))
         assert cfg.endpoint_host() == "1.2.3.4"
         assert cfg.client_endpoint() == "1.2.3.4:443"
+
+
+def test_health_requires_collector(config_file):
+    with pytest.raises(ConfigError, match="WG_MON_SOCKET"):
+        load_config(config_file(WG_HEALTH_ENABLED=True))
+    assert load_config(config_file(WG_HEALTH_ENABLED=True, WG_MON_SOCKET="/run/test.sock")).wg_health_enabled

@@ -56,6 +56,7 @@ class BotConfig:
     client_profile_template: Optional[str] = None
     wg_backend: str = "wireguard"
     wg_mon_socket: Optional[str] = None
+    wg_health_enabled: bool = False
 
     def as_dict(self) -> dict:
         """Словарь для обратной совместимости с handlers v1."""
@@ -176,6 +177,7 @@ def load_config(path: str, *, check_client_dir: bool = True) -> BotConfig:
         status_online_threshold_sec=int(raw.get("STATUS_ONLINE_THRESHOLD_SEC", 180)),
         client_profile_template=_load_profile_template(path, raw.get("CLIENT_PROFILE_TEMPLATE")),
         wg_backend=backend,
+        wg_health_enabled=raw.get("WG_HEALTH_ENABLED", False),
         wg_mon_socket=os.environ.get("WG_MON_SOCKET") or _optional_str(raw.get("WG_MON_SOCKET")),
     )
 
@@ -190,6 +192,10 @@ def load_config(path: str, *, check_client_dir: bool = True) -> BotConfig:
         elif cfg_field == "WG_ADMIN_SOCKET":
             object.__setattr__(cfg, "wg_admin_socket", env_val)
 
+    if not isinstance(cfg.wg_health_enabled, bool):
+        raise ConfigError("WG_HEALTH_ENABLED must be a boolean")
+    if cfg.wg_health_enabled and not cfg.wg_mon_socket:
+        raise ConfigError("WG_HEALTH_ENABLED requires WG_MON_SOCKET")
     return cfg
 
 

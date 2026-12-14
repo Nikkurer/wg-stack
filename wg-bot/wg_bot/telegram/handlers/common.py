@@ -99,6 +99,7 @@ async def cmd_help(message: Message, um: UserManager):
     ]
     if um.is_admin(message.from_user.id):
         lines += [
+            "  /health — состояние VPN, DNS и маршрутов",
             f"  {BTN_VPN_LOAD} (/vpnload) — графики скорости VPN и отдельных клиентов",
             f"  {BTN_DRIFT} — проверка drift wg-admin vs WireGuard",
             f"  {BTN_OPERATORS} — список операторов (добавить / удалить; контакт или picker)",
