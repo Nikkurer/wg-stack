@@ -1,5 +1,26 @@
 # TODO
 
+## P1
+
+- [ ] Выделять IPv4 и IPv6 одной операцией в wg-admin.
+- [ ] Поддержать второй пул в роли wg_admin.
+- [ ] После миграции убрать вычисление IPv6 из wg-bot.
+- [ ] Явно изолировать клиентов и проверить IPv4 и IPv6.
+- [ ] Проверять фактический выход клиента через EU.
+
+Каждый пункт закрываем после проверки с новым клиентом в отдельном контейнере AmneziaWG. Обновляем README и фиксируем результат отдельным коммитом.
+
+## P2
+
+- [ ] Проверить покрытие wg-mon и дополнить мониторинг VPN и уведомления о восстановлении.
+- [ ] Реализовать сегменты через wg-admin, AmneziaWG и wg-bot при появлении потребности.
+- [ ] Добавить site-to-site для infra при появлении удалённой сети.
+
+## Резервирование
+
+- [ ] Резервный EU.
+- [ ] Резервный RU.
+
 ## VPN-сегменты (отложено)
 
 **Статус:** спроектировано, реализация не начата.
@@ -73,40 +94,7 @@ wg_segments:
     allow_site_to_site: true
 ```
 
-### Задачи реализации
+### Перед реализацией
 
-- [ ] § «VPN segments» в `docs/TZ.md`
-- [ ] `wg_segments` в `inventory/group_vars/all/vars.yml.example` + производные переменные
-- [ ] `wireguard_ru`: multi-Address на `wg-ru-clients`, `/etc/wg/segments.yml`
-- [ ] `nftables` RU: генерация `reach` + `isolate_peers` + multi-prefix NAT
-- [ ] `wireguard_eu` + `nftables` EU: AllowedIPs и SNAT для всех prefixes
-- [ ] `wg-client.sh`: `--segment`, `--remote` (infra), `segments list`
-- [ ] `dns_domain_ru`: allow users → `10.245.80.1:53` при `isolate_peers`
-- [ ] `verify.yml`: egress per segment, east-west drop между сегментами
-- [ ] `README.md`: описание сегментов и runbook добавления нового
-
-### Runbook: добавление нового сегмента
-
-1. Добавить блок в `wg_segments` (inventory)
-2. `make deploy-eu` → `make deploy-ru`
-3. `sudo wg-client add … --segment <name>`
-
----
-
-## wg-admin
-
-**Статус:** реализовано (роль `wg_admin`, peer'ы только через wg-admin API).
-
-См. [`docs/examples/wg-admin.yml.example`](docs/examples/wg-admin.yml.example) и раздел «Client peers» в README.
-
-### Отложено в wg-admin
-
-- **`-ip-pool` IPv6:** auto-allocation после доработки wg-admin
-- Peer с IPv6: пока только вручную через `allowed_ips` в API (если нужно)
-
----
-
-## Другое (отложено ранее)
-
-- **Отказоустойчивость (HA):** резерв EU / RU, healthcheck — обсуждалось, не спроектировано
-- **Обфускация RU↔EU (AmneziaWG и т.п.):** не нужна, пока туннель стабилен
+Согласовать направление доступа между admin и infra. Учесть маршруты в wg-vpn,
+AllowedIPs и NAT на EU, DNS на RU, права выдачи в боте и тесты матрицы доступа.
