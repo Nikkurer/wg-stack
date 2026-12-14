@@ -3,12 +3,14 @@
   hosts: localhost:all
   gather_facts: false
   vars:
+    entry_node: "{{ hostvars[groups['ru'] | first] }}"
+    check_ru: "{{ entry_node.domain_ru_enabled | default(true) | bool and 'ru' in (entry_node.domain_ru_tlds | default(['ru'])) }}"
     exit_node: "{{ hostvars[groups['eu'] | first] }}"
     client_device: "{{ wg_client_interface | default('wg0') }}"
     client_container: "{{ wg_verify_container if inventory_hostname == 'localhost' else 'amneziawg-' + client_device }}"
-    check_v6: "{{ wg_verify_ipv6 | default((hostvars[groups['ru'] | first].wg_admin_ip_pool_v6 | default('') | length) > 0) }}"
+    check_v6: "{{ wg_verify_ipv6 | default((entry_node.wg_admin_ip_pool_v6 | default('') | length) > 0) }}"
   tasks:
-    - name: Check client source addresses beyond EU
+    - name: Check client source addresses for EU and RU routes
       ansible.builtin.script: >-
         ../scripts/check-client-egress.py
         --container {{ client_container | quote }}
@@ -16,6 +18,11 @@
         --ipv4 {{ exit_node.public_ipv4 | quote }}
         {{ ('--ipv6 ' + (exit_node.public_ipv6 | quote)) if check_v6 | bool else '' }}
         --url {{ wg_verify_url | default('https://ifconfig.me/ip') | quote }}
+        {% if check_ru | bool %}
+        --ru-ipv4 {{ entry_node.public_ipv4 | quote }}
+        --ru-url {{ wg_verify_ru_url | default('https://myip.ru/index_small.php') | quote }}
+        --ru-poll-interval {{ entry_node.domain_ru_poll_interval | default(2) | float }}
+        {% endif %}
       become: "{{ inventory_hostname != 'localhost' }}"
       changed_when: false
       register: client_egress
