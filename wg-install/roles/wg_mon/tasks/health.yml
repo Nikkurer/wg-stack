@@ -19,22 +19,60 @@
     - {path: /etc/wg-health, group: root, mode: '0700'}
     - {path: /var/lib/wg-health, group: wg-mon, mode: '0750'}
 
-- name: Issue the dedicated peer once via wg-admin
-  ansible.builtin.command:
-    argv:
-      - /usr/local/bin/wgctl
-      - --socket
-      - "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
-      - --archive-dir
-      - /etc/wg-health
-      - --json
-      - client
-      - add
-      - wg-health
-      - --archive
-    creates: /etc/wg-health/wg-health.conf
-  no_log: true
-  register: health_profile
+- name: Check for an installed monitoring profile
+  ansible.builtin.stat:
+    path: /etc/wg-health/wg-health.conf
+  register: health_profile_file
+
+- name: Issue via an account permitted by the wg-admin socket ACL
+  when: not health_profile_file.stat.exists
+  vars:
+    issuer: "{{ wg_health_issuer | default((wg_admin_group_members | default([]) | first) | default('root')) }}"
+  block:
+    - name: Keep the issuer archive separate from root-owned targets
+      ansible.builtin.file:
+        path: /var/lib/wg-health-issue
+        state: directory
+        owner: "{{ issuer }}"
+        group: "{{ wg_admin_socket_group | default('wg-admin') }}"
+        mode: '0700'
+
+    - name: Issue or resume the dedicated peer
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - "{{ issuer }}"
+          - --
+          - /usr/local/bin/wgctl
+          - --socket
+          - "{{ wg_admin_socket | default('/run/wg-admin/wg-admin.sock') }}"
+          - --archive-dir
+          - /var/lib/wg-health-issue
+          - --json
+          - client
+          - add
+          - wg-health
+          - --archive
+        creates: /var/lib/wg-health-issue/wg-health.conf
+      no_log: true
+
+    - name: Read the profile with issuer privileges
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ issuer }}", --, cat, /var/lib/wg-health-issue/wg-health.conf]
+      register: issued_profile
+      changed_when: false
+      no_log: true
+
+    - name: Install the private monitoring profile
+      ansible.builtin.copy:
+        content: "{{ issued_profile.stdout }}\n"
+        dest: /etc/wg-health/wg-health.conf
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      diff: false
 
 - name: Install health executables
   ansible.builtin.copy:
@@ -82,5 +120,5 @@
     name: "{{ item }}"
     enabled: true
     daemon_reload: true
-    state: "{{ 'restarted' if health_units.changed or health_profile.changed or health_scripts.changed else 'started' }}"
+    state: "{{ 'restarted' if health_units.changed or not health_profile_file.stat.exists or health_scripts.changed else 'started' }}"
   loop: [wg-health-client.service, wg-health.timer]
