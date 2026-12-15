@@ -25,6 +25,7 @@ User=root
 Group=wg-admin
 RuntimeDirectory=wg-admin
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 # Сокет: 0660 root:wg-admin (флаг -socket-group); каталог runtime — см. Group= выше.
 # NoNewPrivileges=yes — процесс и дочерние не получают privs через setuid/setgid
 # PrivateTmp=yes — свой /tmp и /var/tmp (изоляция от других сервисов)

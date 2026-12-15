@@ -197,6 +197,36 @@
       failed_when: not (wg_admin_socket_stat.stat.issock | default(false))
       when: (amneziawg_peer_owner | default('ansible')) == 'wg-admin'
 
+    - name: Read wg-admin interface status from the running bot
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - -f
+          - /opt/wg-bot/compose.yaml
+          - exec
+          - -T
+          - wg-bot
+          - python
+          - -c
+          - |
+            import asyncio
+            from wg_bot.config import load_config
+            from wg_bot.wg_admin_client import WgAdminClient
+
+            async def check():
+                client = WgAdminClient(load_config("/config/config.yaml").wg_admin_socket)
+                try:
+                    status = await client.interface_status()
+                    if status.state != "UP" or not status.public_key:
+                        raise SystemExit("VPN interface unavailable to wg-bot")
+                finally:
+                    await client.close()
+
+            asyncio.run(check())
+      changed_when: false
+      when: wg_bot_enabled | default(false) | bool
+
     - name: Check telego container is running
       ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ telego_container_name | default('telego') }}
       changed_when: false

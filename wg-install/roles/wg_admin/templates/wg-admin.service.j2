@@ -12,6 +12,7 @@ ExecStart={{ wg_admin_install_path }} {{ wg_admin_cli_args | map('quote') | join
 
 RuntimeDirectory=wg-admin
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
