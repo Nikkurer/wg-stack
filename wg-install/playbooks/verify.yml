@@ -24,13 +24,13 @@
       failed_when: eu_tunnel_handshake.stdout | int == 0
 
     - name: Check EU outbound IPv4
-      ansible.builtin.command: curl -4 -fsS --max-time 10 ifconfig.me
+      ansible.builtin.command: curl -4 -fsS --retry 2 --retry-connrefused --max-time 10 https://ifconfig.me/ip
       changed_when: false
       register: eu_ipv4_exit
       failed_when: eu_ipv4_exit.stdout | trim != public_ipv4 | string
 
     - name: Check EU outbound IPv6
-      ansible.builtin.command: curl -6 -fsS --max-time 10 ifconfig.me
+      ansible.builtin.command: curl -6 -fsS --retry 2 --retry-connrefused --max-time 10 https://ifconfig.me/ip
       changed_when: false
       register: eu_ipv6_exit
       failed_when: eu_ipv6_exit.stdout | trim != (public_ipv6 | split('/') | first)
