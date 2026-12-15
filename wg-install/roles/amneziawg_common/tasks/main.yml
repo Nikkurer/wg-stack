@@ -47,7 +47,7 @@
     content: |
       net.ipv4.ip_forward = 1
       net.ipv4.conf.all.src_valid_mark = 1
-      net.ipv6.conf.all.forwarding = 0
+      net.ipv6.conf.all.forwarding = {{ 1 if hostvars[groups['ru'] | first].wg_admin_ip_pool_v6 | default('') else 0 }}
   register: amneziawg_sysctl
 
 - name: Apply AmneziaWG sysctl settings
