@@ -26,8 +26,8 @@ VIEWER_COMMANDS = [
 ADMIN_COMMANDS = [
     BotCommand(command="status", description="Показать статус WireGuard"),
     BotCommand(command="listclients", description="Показать список клиентов"),
-    BotCommand(command="drift", description="Проверить drift storage vs WireGuard"),
-    BotCommand(command="listusers", description="Показать пользователей"),
+    BotCommand(command="drift", description="Проверить расхождения с WireGuard"),
+    BotCommand(command="listusers", description="Управление операторами"),
     BotCommand(command="health", description="Проверки VPN и маршрутизации"),
     BotCommand(command="vpnload", description="Нагрузка VPN"),
     BotCommand(command="help", description="Справка по командам"),

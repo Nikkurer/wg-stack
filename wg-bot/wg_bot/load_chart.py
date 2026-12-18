@@ -8,8 +8,8 @@ from math import ceil
 from PIL import Image, ImageDraw, ImageFont
 
 DIRECTIONS = {"both": "Оба", "rx": "От клиентов", "tx": "К клиентам"}
-TOTAL_COLORS = {"both": "#223352", "rx": "#a83828", "tx": "#1b619c"}
-INK = "#26313f"
+TOTAL_COLORS = {"both": "#2064df", "rx": "#a83828", "tx": "#1b619c"}
+INK = "#122541"
 MOSCOW = timezone(timedelta(hours=3))
 
 
@@ -77,7 +77,7 @@ def _draw_lines(image, box, series, maximum):
     size = (width + 2 * padding, height + 2 * padding)
     overlay = Image.new("RGBA", (size[0] * scale, size[1] * scale))
     draw = ImageDraw.Draw(overlay)
-    stroke = 3 * scale
+    stroke = (5 if len(series) == 1 else 3) * scale
 
     def draw_run(run, color):
         if not run:
@@ -128,9 +128,10 @@ def vpn_load_png(report, names, direction):
     columns = 4
     image = Image.new("RGB", (1600, 980 + ceil(len(clients) / columns) * 31), "#ffffff")
     draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 898, 1600, image.height), fill="#eff4fb")
     axis, heading, legend = _font(23), _font(32), _font(23)
     left, right = 144, 1545
-    _draw_panel(image, draw, (left, 85, right, 370), "Все клиенты · Мбит/с",
+    _draw_panel(image, draw, (left, 85, right, 370), "Суммарная скорость · Мбит/с",
                 [(totals, TOTAL_COLORS[direction])], (axis, heading))
     _draw_panel(image, draw, (left, 480, right, 790), "По клиентам · Мбит/с",
                 list(zip(rates, palette, strict=True)), (axis, heading))
@@ -155,7 +156,7 @@ def vpn_load_png(report, names, direction):
         seconds = report["start"] + (report["end"] - report["start"]) * value / 4
         stamp = datetime.fromtimestamp(seconds, MOSCOW).strftime("%d.%m %H:%M")
         draw.text((x, 819), stamp, font=axis, fill=INK, anchor=("lt" if value == 0 else "rt" if value == 4 else "mt"))
-    draw.text((left, 862), "Время МСК · " + DIRECTIONS[direction], font=axis, fill=INK)
+    draw.text((left, 862), "Время МСК · " + DIRECTIONS[direction] + "    /    В легенде указана пиковая скорость", font=axis, fill=INK)
     for index, (client, color, client_rates) in enumerate(zip(clients, palette, rates, strict=True)):
         key = client["public_key"]
         label = " ".join(names.get(key, "").split()) or key[:12]

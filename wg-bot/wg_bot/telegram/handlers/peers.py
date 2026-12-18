@@ -33,6 +33,7 @@ from wg_bot.peers.ownership import (
 )
 from wg_bot.peers.profiles import ClientManagerError
 from wg_bot.peers.service import ClientService, ClientServiceError
+from wg_bot.telegram import views
 from wg_bot.telegram.delivery import send_client_profile
 from wg_bot.telegram.error_messages import (
     GENERIC_CALLBACK_ALERT,
@@ -51,9 +52,10 @@ from wg_bot.telegram.keyboards import (
     CB_ROTATE_CONFIRM,
     CB_STATS,
     add_client_cancel_keyboard,
+    build_callback_data,
     client_actions_keyboard,
     clients_pagination_keyboard,
-    build_callback_data,
+    compact_ui,
     parse_callback_index,
     parse_callback_suffix,
     remove_confirm_keyboard,
@@ -88,14 +90,14 @@ def format_bytes(val: int) -> str:
 def format_handshake(ts: Optional[int]) -> str:
     """Преобразует timestamp последнего handshake в человекочитаемый вид."""
     if not ts:
-        return "never"
+        return "ещё не было"
     dt = datetime.datetime.fromtimestamp(ts)
     ago = datetime.datetime.now() - dt
-    minutes, seconds = divmod(ago.seconds, 60)
+    minutes, seconds = divmod(max(0, int(ago.total_seconds())), 60)
     hours, minutes = divmod(minutes, 60)
     if hours:
-        return f"{hours}h {minutes}m ago"
-    return f"{minutes}m {seconds}s ago"
+        return f"{hours} ч {minutes} мин назад"
+    return f"{minutes} мин {seconds} с назад"
 
 
 async def create_and_send_client(
@@ -168,6 +170,13 @@ def format_client_card(c: dict, *, owner_label: str | None = None) -> str:
     }.get(c.get("profile_status"), "")
     if c.get("issuance_pending"):
         local_mark += " ⚠️ Выдача профиля не завершена"
+    if compact_ui():
+        text = f"{label}\nIP: {ip_display}\nКлюч: {c['pubkey'][:8]}…\n"
+        if owner_label is not None:
+            text += f"Владелец: {owner_label}\n"
+        if local_mark:
+            text += f"\n{local_mark.strip()}\n"
+        return text
     text = f"• {label} — {ip_display} (pubkey: {c['pubkey'][:8]}...){local_mark}\n"
     if owner_label is not None:
         text += f"  👤 Владелец: {owner_label}\n"
@@ -182,6 +191,8 @@ async def send_clients_page(
     *,
     actor_id: int,
     search: str = "",
+    edit: bool = False,
+    scope: str = "all",
 ):
     """Отправляет страницу списка клиентов с пагинацией."""
     all_clients = await sorted_clients(service)
@@ -196,6 +207,12 @@ async def send_clients_page(
         if not clients:
             await message.answer("Пиры не найдены.")
             return
+    if compact_ui() or edit:
+        text, markup = views.client_list(
+            clients, service.cfg.status_online_threshold_sec, page, scope, search=bool(search)
+        )
+        await views.present(message, text, markup, edit=edit)
+        return
     if not clients:
         empty = "Нет ваших клиентов." if not um.is_admin(actor_id) else "Нет клиентов."
         await message.answer(empty)
@@ -283,9 +300,9 @@ async def prompt_remove(
         return
     name = client.get("display_name", client["name"])
     files_note = (
-        "Peer будет снят с сервера, локальные файлы удалены."
+        "Устройство потеряет доступ к VPN. Локальные файлы профиля будут удалены."
         if client["storage_name"]
-        else "Peer будет снят с сервера (локальных файлов нет)."
+        else "Устройство потеряет доступ к VPN. Локальных файлов профиля нет."
     )
     if not client["peer_exists"]:
         files_note = "Будут удалены локальные файлы устаревшего профиля."
@@ -341,6 +358,28 @@ async def prompt_remove_by_name(
     await prompt_remove(message, service, client["pubkey"], um, actor_id=actor_id)
 
 
+def client_stats(client, socket_path):
+    key = client["pubkey"]
+    addresses = ", ".join(filter(None, (client["ip"], client.get("ip_v6"))))
+    text = (
+        f"📊 {client['name']} · Статистика\n\n"
+        f"Адрес подключения: {client['endpoint'] or '—'}\n"
+        f"IP: {addresses}\n"
+        f"Рукопожатие: {format_handshake(client['latest_handshake'])}\n\n"
+        f"Текущие счётчики сервера\n"
+        f"От клиента: {format_bytes(client['transfer_rx'])}\n"
+        f"К клиенту: {format_bytes(client['transfer_tx'])}"
+    )
+    rows = []
+    if socket_path:
+        for period, label in PERIOD_LABELS.items():
+            rows.append([
+                views.button(f"{label} · текст", CB_STATS, key, period, "text"),
+                views.button("График", CB_STATS, key, period),
+            ])
+    return text, rows
+
+
 async def cb_stats(callback: CallbackQuery, service: ClientService, um: UserManager):
     """Обработчик callback для просмотра статистики клиента."""
     if not um.is_user(callback.from_user.id):
@@ -372,37 +411,8 @@ async def cb_stats(callback: CallbackQuery, service: ClientService, um: UserMana
                 text_only=mode == "text", bucket=bucket,
             )
             return
-        name = client.get("display_name", client["name"])
-        ip_display = client["ip"]
-        if client.get("ip_v6"):
-            ip_display = f"{client['ip']}, {client['ip_v6']}"
-        text = (
-            f"📊 Статистика для {name}:\n\n"
-            f"Endpoint: {client['endpoint'] or '—'}\n"
-            f"IP: {ip_display}\n"
-            f"Handshake: {format_handshake(client['latest_handshake'])}\n"
-            f"RX (текущий счётчик): {format_bytes(client['transfer_rx'])}\n"
-            f"TX (текущий счётчик): {format_bytes(client['transfer_tx'])}\n"
-        )
-        keyboard = None
-        if service.cfg.wg_mon_socket:
-            rows = [
-                [
-                    InlineKeyboardButton(
-                        text=f"{label} · текст",
-                        callback_data=build_callback_data(CB_STATS, pubkey, window, "text"),
-                    ),
-                    InlineKeyboardButton(
-                        text="График", callback_data=build_callback_data(CB_STATS, pubkey, window),
-                    ),
-                ]
-                for window, label in PERIOD_LABELS.items()
-            ]
-            keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
-        if keyboard:
-            await callback.message.answer(text, reply_markup=keyboard)
-        else:
-            await callback.message.answer(text)
+        text, rows = client_stats(client, service.cfg.wg_mon_socket)
+        await callback.message.answer(text, reply_markup=views.keyboard(*rows) if rows else None)
         await callback.answer()
     except ClientServiceError as e:
         infoLog.error("Stats failed: %s", e)
@@ -558,7 +568,7 @@ async def cmd_removeclient(
     if not command.args:
         await message.answer(
             "Usage: /removeclient <name>\n"
-            f"Или откройте {BTN_CLIENTS} и нажмите 🗑 Удалить на карточке клиента."
+            f"Или выберите клиента в разделе «{BTN_CLIENTS}» и откройте удаление."
         )
         return
     name = command.args.strip()
@@ -589,7 +599,7 @@ async def cb_clients_page(
     page = parse_callback_index(callback.data, CB_CLIENTS_PAGE)
     try:
         await send_clients_page(
-            callback.message, service, um, page=page, actor_id=callback.from_user.id
+            callback.message, service, um, page=page, actor_id=callback.from_user.id, edit=compact_ui()
         )
         await callback.answer()
     except ClientServiceError as e:
@@ -607,7 +617,7 @@ async def cmd_rotateclient(
     if not command.args:
         await message.answer(
             "Usage: /rotateclient <name>\n"
-            f"Или откройте {BTN_CLIENTS} и нажмите 🔄 Ротация на карточке клиента."
+            f"Или выберите клиента в разделе «{BTN_CLIENTS}» и откройте смену ключей."
         )
         return
     name = command.args.strip()
@@ -700,7 +710,7 @@ async def cb_remove(callback: CallbackQuery, service: ClientService, um: UserMan
     name = client.get("display_name", client["name"])
     try:
         await service.delete_client(client, actor_id=actor_id, um=um)
-        await callback.message.edit_text(f"✅ Client '{name}' removed.")
+        await callback.message.edit_text(f"✅ Клиент «{name}» удалён.")
         await callback.answer()
     except ClientServiceError as e:
         infoLog.error("Remove failed for %s: %s", name, e)

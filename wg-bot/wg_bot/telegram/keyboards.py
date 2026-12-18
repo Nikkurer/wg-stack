@@ -5,6 +5,7 @@ Use ``build_callback_data()`` for every dynamic callback so length is checked
 at keyboard build time.
 
 Callback prefixes:
+  ui:*                    — compact screens, page/filter and stable public key
   stats:{pubkey}          — client traffic stats
   rotate:ask:{pubkey}     — prompt key rotation confirm
   rotate:confirm:{pubkey} — execute key rotation
@@ -17,6 +18,7 @@ Callback prefixes:
   useradd:* / userremove:* — operator management (Telegram user_id)
 """
 
+import os
 from typing import Optional
 
 from aiogram.types import (
@@ -33,6 +35,7 @@ from wg_bot.operator_add import ADD_USER_REQUEST_ID
 BTN_PICK_USER = "👤 Выбрать пользователя"
 BTN_STATUS = "📊 Статус"
 BTN_CLIENTS = "👥 Клиенты"
+BTN_MORE = "⋯ Ещё"
 BTN_HELP = "❓ Справка"
 BTN_ADD_CLIENT = "➕ Клиент"
 BTN_DRIFT = "⚠️ Drift"
@@ -41,7 +44,7 @@ BTN_VPN_LOAD = "Нагрузка VPN"
 
 VIEWER_MENU_BUTTONS = frozenset({BTN_STATUS, BTN_CLIENTS, BTN_HELP})
 ADMIN_MENU_BUTTONS = VIEWER_MENU_BUTTONS | frozenset(
-    {BTN_ADD_CLIENT, BTN_DRIFT, BTN_OPERATORS, BTN_VPN_LOAD}
+    {BTN_MORE, BTN_ADD_CLIENT, BTN_DRIFT, BTN_OPERATORS, BTN_VPN_LOAD}
 )
 
 # --- Callback prefixes ---
@@ -102,8 +105,20 @@ def parse_callback_suffix(data: str, prefix: str) -> str:
     return data[len(prefix) + 1 :]
 
 
+def compact_ui() -> bool:
+    return os.getenv("WGBOT_UI", "compact") != "classic"
+
+
 def main_menu(*, is_admin: bool, is_user: bool = True) -> ReplyKeyboardMarkup:
     """Persistent reply keyboard for registered operators."""
+    if compact_ui():
+        actions = [BTN_ADD_CLIENT] if is_user else []
+        actions.append(BTN_MORE if is_admin else BTN_HELP)
+        return ReplyKeyboardMarkup(
+            keyboard=[[KeyboardButton(text=text) for text in row]
+                      for row in ([BTN_STATUS, BTN_CLIENTS], actions)],
+            resize_keyboard=True, is_persistent=is_admin,
+        )
     rows = [
         [KeyboardButton(text=BTN_STATUS), KeyboardButton(text=BTN_CLIENTS)],
         [KeyboardButton(text=BTN_HELP)],
@@ -169,16 +184,11 @@ def rotate_confirm_keyboard(pubkey: str) -> InlineKeyboardMarkup:
 def remove_confirm_keyboard(pubkey: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="✅ Удалить",
-                    callback_data=build_callback_data(CB_REMOVE_CONFIRM, pubkey),
-                ),
-                InlineKeyboardButton(
-                    text="❌ Отмена",
-                    callback_data=validate_callback_data(CB_REMOVE_CANCEL),
-                ),
-            ]
+            [InlineKeyboardButton(text="Отмена", callback_data=CB_REMOVE_CANCEL)],
+            [InlineKeyboardButton(
+                text="Удалить клиента",
+                callback_data=build_callback_data(CB_REMOVE_CONFIRM, pubkey),
+            )],
         ]
     )
 

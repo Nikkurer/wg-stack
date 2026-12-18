@@ -26,6 +26,7 @@ from wg_bot.telegram.handlers.common import (
     handle_menu,
 )
 from wg_bot.telegram.handlers.load import CB_LOAD, cb_vpn_load, show_vpn_load
+from wg_bot.telegram.handlers.navigation import cb_navigation
 from wg_bot.telegram.handlers.operators import (
     cb_useradd,
     cb_userremove,
@@ -199,7 +200,7 @@ async def main():
     dp.callback_query.outer_middleware(PrivateChatMiddleware())
 
     dp.message.register(partial(cmd_health, cfg=bot_cfg, um=um), Command("health"))
-    dp.message.register(partial(cmd_start, um=um), Command("start"))
+    dp.message.register(partial(cmd_start, um=um, service=service, wg_admin=wg_admin), Command("start"))
     dp.message.register(partial(cmd_help, um=um), Command("help"))
     dp.message.register(
         partial(show_vpn_load, service=service, um=um), Command("vpnload")
@@ -304,6 +305,10 @@ async def main():
         F.text.in_(ADMIN_MENU_BUTTONS),
     )
 
+    dp.callback_query.register(
+        partial(cb_navigation, service=service, wg_admin=wg_admin, um=um),
+        F.data.startswith("ui:"),
+    )
     dp.callback_query.register(
         partial(cb_vpn_load, service=service, um=um), F.data.startswith(f"{CB_LOAD}:")
     )

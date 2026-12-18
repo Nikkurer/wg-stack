@@ -47,7 +47,8 @@ def test_smooth_run_preserves_samples_and_local_extrema():
         )
 
 
-def test_vpn_load_menu_is_admin_only():
+def test_vpn_load_menu_is_admin_only(monkeypatch):
+    monkeypatch.setenv("WGBOT_UI", "classic")
     for admin in (True, False):
         menu = main_menu(is_admin=admin)
         assert any(button.text == BTN_VPN_LOAD for row in menu.keyboard for button in row) is admin

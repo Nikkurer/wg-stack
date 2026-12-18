@@ -105,7 +105,22 @@ def format_status_message(
     is_admin: bool,
     online_threshold_sec: int = DEFAULT_ONLINE_THRESHOLD_SEC,
     drift_report: Optional[DriftReport] = None,
+    compact: bool = False,
 ) -> str:
+    if compact:
+        online = count_clients_online(clients, online_threshold_sec=online_threshold_sec)
+        title = "🟢 Интерфейс VPN активен" if _entry_up(status) else "🔴 Интерфейс VPN не активен"
+        label = "Клиенты" if is_admin else "Ваши клиенты"
+        lines = [title, "", f"{label} в сети: {online} из {len(clients)}"]
+        if is_admin:
+            lines.append(f"Интерфейс: {status.name} · {status.state}")
+        if _entry_up(status) and cfg.client_endpoint():
+            lines.append(f"Адрес сервера: {cfg.client_endpoint()}")
+        if is_admin and drift_report is not None:
+            count = _drift_issue_count(drift_report)
+            lines.append("✅ Конфигурации совпадают" if drift_report.in_sync
+                         else f"⚠️ Расхождения: {count} · /drift")
+        return "\n".join(lines)
     lines = ["📊 Статус VPN", "", format_vpn_server_line(status, is_admin=is_admin)]
     summary = format_client_summary_line(
         clients, online_threshold_sec=online_threshold_sec, is_admin=is_admin

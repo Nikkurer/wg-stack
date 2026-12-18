@@ -7,6 +7,7 @@ from aiogram.types import (
 
 from wg_bot.config import BotConfig
 from wg_bot.peers.service import ClientService
+from wg_bot.telegram import views
 from wg_bot.telegram.handlers.load import show_vpn_load
 from wg_bot.telegram.handlers.operators import cmd_listusers
 from wg_bot.telegram.handlers.peers import cmd_listclients, prompt_add_client
@@ -16,22 +17,31 @@ from wg_bot.telegram.keyboards import (
     BTN_CLIENTS,
     BTN_DRIFT,
     BTN_HELP,
+    BTN_MORE,
     BTN_OPERATORS,
     BTN_STATUS,
     BTN_VPN_LOAD,
+    compact_ui,
     main_menu,
 )
 from wg_bot.users import UserManager
 from wg_bot.wg_admin_client import WgAdminClient
 
 
-async def cmd_start(message: Message, um: UserManager):
+async def cmd_start(
+    message: Message,
+    um: UserManager,
+    service: ClientService,
+    wg_admin: WgAdminClient,
+    state: FSMContext,
+):
     """Приветствие и reply-меню по роли."""
     if not um.is_user(message.from_user.id):
         await message.answer(
             "Access denied.\nОбратитесь к администратору, чтобы получить доступ к боту."
         )
         return
+    await state.clear()
     user = message.from_user
     um.update_user_profile(
         user.id,
@@ -40,13 +50,12 @@ async def cmd_start(message: Message, um: UserManager):
         username=user.username,
     )
     is_admin = um.is_admin(message.from_user.id)
-    load_command = "\nНагрузка VPN — /vpnload." if is_admin else ""
     await message.answer(
-        "WireGuard management bot.\n\n"
-        "Используйте кнопки меню ниже или команду /help.\n"
-        f"Если меню пропало — отправьте /start.{load_command}",
-        reply_markup=main_menu(is_admin=is_admin, is_user=True),
+        "WireGuard · Управление VPN\nВыберите действие в меню. Справка — /help",
+        reply_markup=main_menu(is_admin=is_admin),
     )
+    if compact_ui():
+        await cmd_status(message, wg_admin, service.cfg, service, um)
 
 
 async def handle_menu(
@@ -69,12 +78,11 @@ async def handle_menu(
         await cmd_status(message, wg_admin, cfg, service, um)
     elif text == BTN_CLIENTS:
         await cmd_listclients(message, service, um)
+    elif text == BTN_MORE and um.is_admin(message.from_user.id):
+        await message.answer("Управление VPN", reply_markup=views.more_keyboard())
     elif text == BTN_HELP:
         await cmd_help(message, um)
     elif text == BTN_ADD_CLIENT:
-        if not um.is_user(message.from_user.id):
-            await message.answer("Access denied.")
-            return
         await prompt_add_client(message, state)
     elif text == BTN_DRIFT:
         await cmd_drift(message, wg_admin, um)
@@ -89,24 +97,33 @@ async def cmd_help(message: Message, um: UserManager):
     if not um.is_user(message.from_user.id):
         await message.answer("Access denied.")
         return
+    await message.answer(
+        help_text(um.is_admin(message.from_user.id)),
+        reply_markup=main_menu(is_admin=um.is_admin(message.from_user.id)),
+    )
+
+
+def help_text(is_admin: bool) -> str:
     lines = [
-        "WireGuard management bot:\n",
+        "Управление WireGuard\n",
         "Меню:",
         f"  {BTN_STATUS} — статус VPN-сервера и сводка по клиентам",
         f"  {BTN_CLIENTS} — список клиентов (на карточке — статистика)",
         f"  {BTN_HELP} — эта справка",
         f"  {BTN_ADD_CLIENT} — создать нового клиента",
     ]
-    if um.is_admin(message.from_user.id):
+    if is_admin:
+        if compact_ui():
+            lines.append("Дополнительные функции — в меню «Ещё».")
         lines += [
             "  /health — состояние VPN, DNS и маршрутов",
             f"  {BTN_VPN_LOAD} (/vpnload) — графики скорости VPN и отдельных клиентов",
-            f"  {BTN_DRIFT} — проверка drift wg-admin vs WireGuard",
-            f"  {BTN_OPERATORS} — список операторов (добавить / удалить; контакт или picker)",
+            "  /drift — проверить расхождения между хранилищем и WireGuard",
+            f"  {BTN_OPERATORS} — добавить или удалить оператора",
             "",
-            "На карточке клиента (admin): 🔄 Ротация, 🗑 Удалить; у user — только свои клиенты",
+            "Вы можете управлять всеми клиентами.",
             "",
-            "Slash-команды (fallback):",
+            "Команды:",
             "  /addclient <name> — создать клиента",
             "  /resumeprofile <name> — завершить выдачу профиля",
             "  /findpeer <запрос> — поиск по имени, адресу или ключу",
@@ -122,9 +139,9 @@ async def cmd_help(message: Message, um: UserManager):
     else:
         lines += [
             "",
-            "На карточке своего клиента: 🔄 Ротация, 🗑 Удалить",
+            "Вы можете управлять только своими клиентами.",
             "",
-            "Slash-команды (fallback):",
+            "Команды:",
             "  /addclient <name> — создать клиента",
             "  /resumeprofile <name> — завершить выдачу профиля",
             "  /findpeer <запрос> — поиск по имени, адресу или ключу",
@@ -132,7 +149,4 @@ async def cmd_help(message: Message, um: UserManager):
             "  /rotateclient <name> — ротация ключей своего клиента",
         ]
     lines += ["", "Если кнопки меню не видны — отправьте /start."]
-    is_admin = um.is_admin(message.from_user.id)
-    await message.answer(
-        "\n".join(lines), reply_markup=main_menu(is_admin=is_admin, is_user=True)
-    )
+    return "\n".join(lines)

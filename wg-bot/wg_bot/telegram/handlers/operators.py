@@ -21,6 +21,8 @@ from wg_bot.operator_add import (
     format_person_name,
     pending_profile_from_fsm,
 )
+from wg_bot.peers.listing import paginate_clients
+from wg_bot.telegram import views
 from wg_bot.telegram.command_menu import apply_command_menus
 from wg_bot.telegram.error_messages import (
     user_facing_error,
@@ -37,6 +39,7 @@ from wg_bot.telegram.keyboards import (
     add_user_cancel_keyboard,
     add_user_pick_keyboard,
     add_user_role_keyboard,
+    compact_ui,
     main_menu,
     operator_remove_confirm_keyboard,
     operator_row_keyboard,
@@ -195,10 +198,33 @@ async def prompt_remove_user(
     )
 
 
+async def show_operators(message, um, actor_id, page=0, *, edit=False):
+    users = um.list_users()
+    group, page, total = paginate_clients(users, page)
+    lines = [f"👤 Операторы · {len(users)}", ""]
+    rows = []
+    for index, user in enumerate(group, 1):
+        label = await resolve_operator_label(message.bot, um, user)
+        role = {"superadmin": "суперадминистратор", "admin": "администратор"}.get(
+            user["role"], "пользователь"
+        )
+        lines.append(f"{index}. {label} · {role}")
+        if user["role"] != "superadmin" and um.can_manage_operator(actor_id, user):
+            rows.append([views.button(f"Удалить №{index} · {label[:32]}", CB_USER_REMOVE_ASK, user["id"])])
+    if total > 1:
+        rows.append(views.pagination(page, total, "ui:operators"))
+    rows.extend(operators_footer_keyboard().inline_keyboard)
+    rows.append([views.button("К управлению", "ui:more")])
+    await views.present(message, "\n".join(lines), views.keyboard(*rows), edit=edit)
+
+
 async def cmd_listusers(message: Message, um: UserManager):
     """Список операторов с inline-кнопками управления."""
     if not um.is_admin(message.from_user.id):
         await message.answer("Access denied.")
+        return
+    if compact_ui():
+        await show_operators(message, um, message.from_user.id)
         return
     users = um.list_users()
     if not users:

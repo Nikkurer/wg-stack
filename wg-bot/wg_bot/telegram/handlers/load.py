@@ -4,7 +4,14 @@ import asyncio
 from datetime import datetime
 
 import httpx
-from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Message
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    Message,
+)
 
 from wg_bot.load_chart import DIRECTIONS, MOSCOW, vpn_load_png
 from wg_bot.peers.service import ClientService, ClientServiceError
@@ -33,8 +40,8 @@ def _keyboard(period, direction):
     ])
 
 
-async def show_vpn_load(message: Message, service: ClientService, um: UserManager):
-    if not is_private_chat(message) or not um.is_admin(message.from_user.id):
+async def show_vpn_load(message: Message, service: ClientService, um: UserManager, *, actor_id=None):
+    if not is_private_chat(message) or not um.is_admin(message.from_user.id if actor_id is None else actor_id):
         await message.answer("Access denied.")
         return
     await _show_report(message, service, "24h", "both")
