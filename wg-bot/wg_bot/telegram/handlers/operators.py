@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Awaitable, Callable
+from html import escape
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -113,15 +114,12 @@ async def prompt_add_user(message: Message, state: FSMContext):
     """Запускает диалог добавления оператора (FSM)."""
     await state.set_state(AddUserStates.waiting_for_id)
     await message.answer(
-        "Добавление оператора — выберите способ:\n"
-        "• нажмите «👤 Выбрать пользователя»\n"
-        "• или 📎 → Контакт → выберите человека\n"
-        "• или введите числовой Telegram ID",
-        reply_markup=add_user_cancel_keyboard(),
+        "<b>Новый оператор</b>\n\nВыберите пользователя в Telegram, отправьте контакт или введите числовой ID.",
+        parse_mode="HTML",
+        reply_markup=add_user_pick_keyboard(),
     )
     await message.answer(
-        "Выбор из Telegram:",
-        reply_markup=add_user_pick_keyboard(),
+        "Затем выберите роль оператора.", reply_markup=add_user_cancel_keyboard(),
     )
 
 
@@ -163,7 +161,7 @@ async def prompt_add_user_role(
     )
     await message.answer("Пользователь выбран.", reply_markup=ReplyKeyboardRemove())
     await message.answer(
-        f"Выберите роль для оператора {label}:",
+        f"<b>{escape(label)}</b>\n\nВыберите роль оператора.", parse_mode="HTML",
         reply_markup=add_user_role_keyboard(
             user_id, allow_admin=um.is_superadmin(message.from_user.id)
         ),
@@ -193,7 +191,7 @@ async def prompt_remove_user(
         return
     label = await resolve_operator_label(bot, um, user)
     await message.answer(
-        f"⚠️ Удалить оператора {label}?\n\nПользователь потеряет доступ к боту.",
+        f"<b>Удалить доступ?</b>\n\n{escape(label)} потеряет доступ к боту.", parse_mode="HTML",
         reply_markup=operator_remove_confirm_keyboard(user_id),
     )
 
@@ -201,27 +199,27 @@ async def prompt_remove_user(
 async def show_operators(message, um, actor_id, page=0, *, edit=False):
     users = um.list_users()
     group, page, total = paginate_clients(users, page)
-    lines = [f"👤 Операторы · {len(users)}", ""]
+    lines = [f"<b>Операторы · {len(users)}</b>", ""]
     rows = []
     for index, user in enumerate(group, 1):
         label = await resolve_operator_label(message.bot, um, user)
         role = {"superadmin": "суперадминистратор", "admin": "администратор"}.get(
             user["role"], "пользователь"
         )
-        lines.append(f"{index}. {label} · {role}")
+        lines.append(f"{index}. {escape(label)} · {role}")
         if user["role"] != "superadmin" and um.can_manage_operator(actor_id, user):
-            rows.append([views.button(f"Удалить №{index} · {label[:32]}", CB_USER_REMOVE_ASK, user["id"])])
+            rows.append([views.button(f"Удалить · {label[:32]} ({index})", CB_USER_REMOVE_ASK, user["id"])])
     if total > 1:
         rows.append(views.pagination(page, total, "ui:operators"))
     rows.extend(operators_footer_keyboard().inline_keyboard)
     rows.append([views.button("К управлению", "ui:more")])
-    await views.present(message, "\n".join(lines), views.keyboard(*rows), edit=edit)
+    await views.present(message, "\n".join(lines), views.keyboard(*rows), edit=edit, html=True)
 
 
 async def cmd_listusers(message: Message, um: UserManager):
     """Список операторов с inline-кнопками управления."""
     if not um.is_admin(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if compact_ui():
         await show_operators(message, um, message.from_user.id)
@@ -258,30 +256,30 @@ async def cmd_adduser(message: Message, command: CommandObject, um: UserManager)
         um (UserManager): Менеджер пользователей.
     """
     if not um.is_admin(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if not command.args:
         await message.answer(
-            "Usage: /adduser <id> <role>\n"
-            f"Или откройте {BTN_OPERATORS} и нажмите ➕ Добавить оператора."
+            "Использование: /adduser <id> <role>\n"
+            f"Или откройте {BTN_OPERATORS} и нажмите «Добавить оператора»."
         )
         return
     parts = command.args.split(maxsplit=1)
     if len(parts) != 2:
         await message.answer(
-            "Usage: /adduser <id> <role>\n"
-            f"Или откройте {BTN_OPERATORS} и нажмите ➕ Добавить оператора."
+            "Использование: /adduser <id> <role>\n"
+            f"Или откройте {BTN_OPERATORS} и нажмите «Добавить оператора»."
         )
         return
     user_id_str, role = parts
     try:
         await do_add_user(message.bot, um, int(user_id_str), role, message.from_user.id)
-        await message.answer(f"✅ Пользователь {user_id_str} добавлен с ролью {role}.")
+        await message.answer(f"Оператор добавлен · {user_id_str} · {role}")
     except ValueError:
-        await message.answer("❌ Ошибка: ID должен быть числом.")
+        await message.answer("Введите числовой Telegram ID.")
     except Exception as e:
         infoLog.error("adduser failed: %s", e)
-        await message.answer(f"❌ {user_facing_error(e)}")
+        await message.answer(user_facing_error(e))
 
 
 async def fsm_adduser_id(
@@ -293,7 +291,7 @@ async def fsm_adduser_id(
     """Принимает Telegram ID в диалоге добавления оператора."""
     if not um.is_admin(message.from_user.id):
         await state.clear()
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
     if message.text in ADMIN_MENU_BUTTONS:
@@ -304,7 +302,7 @@ async def fsm_adduser_id(
     text = message.text.strip()
     if not text.isdigit():
         await message.answer(
-            "Введите числовой Telegram ID.\nПопробуйте ещё раз или нажмите ❌ Отмена."
+            "Введите числовой Telegram ID.\nПопробуйте ещё раз или нажмите «Отмена»."
         )
         return
 
@@ -320,13 +318,13 @@ async def fsm_adduser_contact(
     """Принимает контакт в диалоге добавления оператора."""
     if not um.is_admin(message.from_user.id):
         await state.clear()
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
     user_id, error = contact_user_id_or_error(message.contact.user_id)
     if error:
         await message.answer(
-            f"{error}\nПопробуйте другой способ или нажмите ❌ Отмена."
+            f"{error}\nПопробуйте другой способ или нажмите «Отмена»."
         )
         return
 
@@ -354,7 +352,7 @@ async def fsm_adduser_shared(
     """Принимает пользователя из Telegram user picker (request_users)."""
     if not um.is_admin(message.from_user.id):
         await state.clear()
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
     shared = message.users_shared
@@ -391,7 +389,7 @@ async def fsm_adduser_user_shared(
     """Fallback для user picker, если клиент прислал user_shared без имён."""
     if not um.is_admin(message.from_user.id):
         await state.clear()
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
     shared = message.user_shared
@@ -404,7 +402,7 @@ async def fsm_adduser_user_shared(
 async def cb_useradd(callback: CallbackQuery, state: FSMContext, um: UserManager):
     """Старт, выбор роли или отмена добавления оператора."""
     if not um.is_admin(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
 
     if callback.data == CB_USER_ADD_CANCEL:
@@ -445,7 +443,8 @@ async def cb_useradd(callback: CallbackQuery, state: FSMContext, um: UserManager
             added = next(u for u in um.list_users() if u["id"] == user_id)
             label = format_operator_display(added)
             await callback.message.edit_text(
-                f"✅ Оператор {label} добавлен с ролью {role}."
+                f"<b>Оператор добавлен</b>\n\n{escape(label)} · {'Администратор' if role == 'admin' else 'Пользователь'}",
+                parse_mode="HTML", reply_markup=views.operators_back(),
             )
             await restore_admin_menu(
                 callback.message,
@@ -455,7 +454,7 @@ async def cb_useradd(callback: CallbackQuery, state: FSMContext, um: UserManager
             )
         except Exception as e:
             infoLog.error("add operator failed: %s", e)
-            await callback.message.edit_text(f"❌ {user_facing_error(e)}")
+            await callback.message.edit_text(user_facing_error(e))
         await callback.answer()
         return
 
@@ -465,11 +464,11 @@ async def cb_useradd(callback: CallbackQuery, state: FSMContext, um: UserManager
 async def cb_userremove(callback: CallbackQuery, um: UserManager):
     """Запрос, подтверждение или отмена удаления оператора."""
     if not um.is_admin(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
 
     if callback.data == CB_USER_REMOVE_CANCEL:
-        await callback.message.edit_text("Удаление оператора отменено.")
+        await callback.message.edit_text("Удаление отменено.", reply_markup=views.operators_back())
         await callback.answer()
         return
 
@@ -496,11 +495,11 @@ async def cb_userremove(callback: CallbackQuery, um: UserManager):
         await do_remove_user(
             callback.message.bot, um, user_id, actor_id=callback.from_user.id
         )
-        await callback.message.edit_text(f"✅ Оператор {label} удалён.")
+        await callback.message.edit_text(f"<b>Доступ отозван</b>\n\n{escape(label)}", parse_mode="HTML", reply_markup=views.operators_back())
         await callback.answer()
     except Exception as e:
         infoLog.error("remove operator failed: %s", e)
-        await callback.message.edit_text(f"❌ {user_facing_error(e)}")
+        await callback.message.edit_text(user_facing_error(e))
         await callback.answer()
 
 
@@ -515,12 +514,12 @@ async def cmd_removeuser(message: Message, command: CommandObject, um: UserManag
         um (UserManager): Менеджер пользователей.
     """
     if not um.is_admin(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if not command.args:
         await message.answer(
-            "Usage: /removeuser <id>\n"
-            f"Или откройте {BTN_OPERATORS} и нажмите 🗑 Удалить на карточке оператора."
+            "Использование: /removeuser <id>\n"
+            f"Или откройте {BTN_OPERATORS} и нажмите «Удалить» на карточке оператора."
         )
         return
     try:
@@ -529,4 +528,4 @@ async def cmd_removeuser(message: Message, command: CommandObject, um: UserManag
             message, message.bot, um, removed_id, actor_id=message.from_user.id
         )
     except ValueError:
-        await message.answer("❌ Ошибка: ID должен быть числом.")
+        await message.answer("Введите числовой Telegram ID.")

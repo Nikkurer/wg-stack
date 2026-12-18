@@ -60,7 +60,7 @@ async def cmd_health(message, cfg, um):
     except (httpx.HTTPError, ValueError):
         await message.answer("Свежих данных мониторинга нет. Проверьте wg-mon и wg-health.timer.")
         return
-    lines = ["Состояние VPN"]
+    lines = ["<b>Диагностика VPN</b>", ""]
     now = int(time.time())
     for name, label in LABELS.items():
         if name not in checks:
@@ -68,9 +68,9 @@ async def cmd_health(message, cfg, um):
         item = checks[name]
         count = item["failures"]
         icon = "🔴" if count >= 3 else "🟡" if count else "🟢"
-        detail = f"ошибок подряд {count}" if count else "OK"
+        detail = f"ошибок подряд {count}" if count else "в норме"
         lines.append(f"{icon} {label} · {detail} · {max(0, now - item['checked'])} с назад")
-    await message.answer("\n".join(lines))
+    await message.answer("\n".join(lines), parse_mode="HTML")
 
 
 class Alerts:

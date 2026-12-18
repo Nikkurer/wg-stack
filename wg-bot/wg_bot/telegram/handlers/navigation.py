@@ -25,7 +25,7 @@ from wg_bot.telegram.handlers.peers import (
     prompt_add_client,
     send_clients_page,
 )
-from wg_bot.telegram.handlers.status import cmd_drift, cmd_status
+from wg_bot.telegram.handlers.status import cmd_drift, cmd_status, show_diagnostics
 from wg_bot.telegram.private_chat import is_private_chat
 from wg_bot.telegram.status_format import is_client_online
 from wg_bot.users import UserManager
@@ -45,7 +45,7 @@ async def show_card(message, service, um, actor, key, scope, page, action):
     if action == "stat" and client["peer_exists"]:
         text, rows = client_stats(client, service.cfg.wg_mon_socket)
         rows.append([views.button("К карточке", "ui:card", scope, page, key)])
-        await views.present(message, text, views.keyboard(*rows), edit=True)
+        await views.present(message, text, views.keyboard(*rows), edit=True, html=True)
         return
     settings = action == "edit"
     manage = can_manage_client(actor, um, client) and not client.get("issuance_pending")
@@ -54,15 +54,15 @@ async def show_card(message, service, um, actor, key, scope, page, action):
     title = "🟢 В сети" if online else "⚪ Не в сети"
     if settings and manage:
         title = "Управление клиентом"
-    text = f"{title}\n\n" + format_client_card(client, owner_label=owner)
+    text = format_client_card(client, owner_label=owner, title=title)
     if client["peer_exists"] and not (settings and manage):
         text += (
-            f"\nРукопожатие: {format_handshake(client['latest_handshake'])}"
+            f"\nПоследняя связь: {format_handshake(client['latest_handshake'])}"
             f"\nОт клиента: {format_bytes(client['transfer_rx'])}"
             f"\nК клиенту: {format_bytes(client['transfer_tx'])}"
         )
     markup = views.card_keyboard(client, scope, page, manage=manage, settings=settings)
-    await views.present(message, text, markup, edit=True)
+    await views.present(message, text, markup, edit=True, html=True)
 
 
 async def cb_navigation(
@@ -79,7 +79,11 @@ async def cb_navigation(
         await callback.answer("Доступ запрещён.", show_alert=True)
         return
     admin = um.is_admin(actor)
-    if len(parts) > 1 and parts[1] in {"load", "drift", "operators", "more"} and not admin:
+    if (
+        len(parts) > 1
+        and parts[1] in {"load", "drift", "operators", "more", "diagnostics"}
+        and not admin
+    ):
         await callback.answer("Доступ запрещён.", show_alert=True)
         return
     if await state.get_state():
@@ -93,9 +97,14 @@ async def cb_navigation(
             case ["ui", "status"]:
                 await cmd_status(message, wg_admin, service.cfg, service, um, actor_id=actor)
             case ["ui", "more"]:
-                await views.present(message, "Управление VPN", views.more_keyboard(), edit=True)
+                await views.present(
+                    message, "<b>Управление VPN</b>", views.more_keyboard(), edit=True, html=True
+                )
             case ["ui", "help"]:
-                back = "ui:more" if admin else "ui:status"
+                text, markup = views.help_screen(admin)
+                await views.present(message, text, markup, edit=True, html=True)
+            case ["ui", "commands"]:
+                back = "ui:help"
                 await views.present(
                     message,
                     help_text(admin),
@@ -104,6 +113,8 @@ async def cb_navigation(
                 )
             case ["ui", "load"]:
                 await show_vpn_load(message, service, um, actor_id=actor)
+            case ["ui", "diagnostics"]:
+                await show_diagnostics(message, wg_admin, service.cfg)
             case ["ui", "drift"]:
                 await cmd_drift(message, wg_admin, um, actor_id=actor)
             case ["ui", "operators", page] if re.fullmatch(r"[0-9]{1,5}", page):

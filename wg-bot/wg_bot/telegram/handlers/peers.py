@@ -5,6 +5,7 @@ import datetime
 import logging
 import traceback
 from collections.abc import Awaitable, Callable
+from html import escape
 from typing import Optional
 
 import httpx
@@ -18,6 +19,7 @@ from aiogram.types import (
     Message,
 )
 
+from wg_bot.load_chart import MOSCOW
 from wg_bot.peers.listing import (
     CLIENTS_PAGE_SIZE,
     client_by_name,
@@ -97,6 +99,8 @@ def format_handshake(ts: Optional[int]) -> str:
     hours, minutes = divmod(minutes, 60)
     if hours:
         return f"{hours} ч {minutes} мин назад"
+    if not minutes:
+        return f"{seconds} с назад"
     return f"{minutes} мин {seconds} с назад"
 
 
@@ -122,7 +126,7 @@ async def cmd_resumeprofile(
 ):
     actor_id = message.from_user.id
     if not um.is_user(actor_id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     name = (command.args or "").strip()
     if not name:
@@ -143,8 +147,9 @@ async def prompt_add_client(message: Message, state: FSMContext):
     """Запускает диалог добавления клиента (FSM)."""
     await state.set_state(AddClientStates.waiting_for_name)
     await message.answer(
-        "Введите имя нового клиента.\n"
-        "Допустимы: латиница, цифры, `-`, `_` (например: `alice` или `phone-2`).",
+        "<b>Имя клиента</b>\n\nВведите имя устройства, например <code>phone-2</code>. "
+        "Используйте латинские буквы, цифры, дефис или подчёркивание.",
+        parse_mode="HTML",
         reply_markup=add_client_cancel_keyboard(),
     )
 
@@ -157,7 +162,7 @@ async def find_client_by_pubkey(service: ClientService, pubkey: str) -> dict | N
     return client_by_pubkey(await sorted_clients(service), pubkey)
 
 
-def format_client_card(c: dict, *, owner_label: str | None = None) -> str:
+def format_client_card(c: dict, *, owner_label: str | None = None, title: str | None = None) -> str:
     label = c.get("display_name", c["name"])
     ip_display = c["ip"]
     if c.get("ip_v6"):
@@ -170,10 +175,10 @@ def format_client_card(c: dict, *, owner_label: str | None = None) -> str:
     }.get(c.get("profile_status"), "")
     if c.get("issuance_pending"):
         local_mark += " ⚠️ Выдача профиля не завершена"
-    if compact_ui():
-        text = f"{label}\nIP: {ip_display}\nКлюч: {c['pubkey'][:8]}…\n"
+    if title:
+        text = f"<b>{escape(label)}</b> · {escape(title)}\n\nIP  <code>{escape(ip_display or '—')}</code>\n"
         if owner_label is not None:
-            text += f"Владелец: {owner_label}\n"
+            text += f"Владелец  {escape(owner_label)}\n"
         if local_mark:
             text += f"\n{local_mark.strip()}\n"
         return text
@@ -205,13 +210,13 @@ async def send_clients_page(
                    for field in ("display_name", "storage_name", "pubkey", "ip", "ip_v6"))
         ]
         if not clients:
-            await message.answer("Пиры не найдены.")
+            await message.answer("Клиенты не найдены. Проверьте имя или адрес.")
             return
     if compact_ui() or edit:
         text, markup = views.client_list(
             clients, service.cfg.status_online_threshold_sec, page, scope, search=bool(search)
         )
-        await views.present(message, text, markup, edit=edit)
+        await views.present(message, text, markup, edit=edit, html=True)
         return
     if not clients:
         empty = "Нет ваших клиентов." if not um.is_admin(actor_id) else "Нет клиентов."
@@ -261,10 +266,10 @@ async def prompt_rotate(
     """Запрос подтверждения ротации ключей клиента."""
     client = await find_client_by_pubkey(service, pubkey)
     if not client:
-        await message.answer("Client not found.")
+        await message.answer("Клиент не найден. Обновите список.")
         return
     if not can_manage_client(actor_id, um, client):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     name = client.get("display_name", client["name"])
     if not client["peer_exists"]:
@@ -272,12 +277,13 @@ async def prompt_rotate(
         return
     if not client.get("has_local_conf") or not client.get("storage_name"):
         await message.answer(
-            f"⚠️ У клиента '{name}' нет локального conf — ротация недоступна."
+            f"У {name} нет локального профиля. Сменить ключи невозможно."
         )
         return
     await message.answer(
-        f"⚠️ Ротация ключей для клиента '{name}'?\n\n"
-        "После подтверждения старый .conf и QR перестанут работать.",
+        f"<b>Сменить ключи для {escape(name)}?</b>\n\n"
+        "Старый профиль перестанет работать. Загрузите новый файл или отсканируйте новый QR-код.",
+        parse_mode="HTML",
         reply_markup=rotate_confirm_keyboard(pubkey),
     )
 
@@ -293,10 +299,10 @@ async def prompt_remove(
     """Запрос подтверждения удаления клиента."""
     client = await find_client_by_pubkey(service, pubkey)
     if not client:
-        await message.answer("Client not found.")
+        await message.answer("Клиент не найден. Обновите список.")
         return
     if not can_manage_client(actor_id, um, client):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     name = client.get("display_name", client["name"])
     files_note = (
@@ -307,7 +313,7 @@ async def prompt_remove(
     if not client["peer_exists"]:
         files_note = "Будут удалены локальные файлы устаревшего профиля."
     await message.answer(
-        f"⚠️ Удалить клиента '{name}'?\n\n{files_note}",
+        f"<b>Удалить {escape(name)}?</b>\n\n{files_note}", parse_mode="HTML",
         reply_markup=remove_confirm_keyboard(pubkey),
     )
 
@@ -323,7 +329,7 @@ async def prompt_rotate_by_name(
     try:
         service.clients.validate_name(name)
     except ClientManagerError:
-        await message.answer(f"Invalid client name: {name!r}")
+        await message.answer(f"Недопустимое имя клиента: {name!r}")
         return
     clients = filter_clients_for_actor(await sorted_clients(service), actor_id, um)
     client = client_by_name(clients, name)
@@ -346,7 +352,7 @@ async def prompt_remove_by_name(
     try:
         service.clients.validate_name(name)
     except ClientManagerError:
-        await message.answer(f"Invalid client name: {name!r}")
+        await message.answer(f"Недопустимое имя клиента: {name!r}")
         return
     clients = filter_clients_for_actor(await sorted_clients(service), actor_id, um)
     client = client_by_name(clients, name)
@@ -362,11 +368,12 @@ def client_stats(client, socket_path):
     key = client["pubkey"]
     addresses = ", ".join(filter(None, (client["ip"], client.get("ip_v6"))))
     text = (
-        f"📊 {client['name']} · Статистика\n\n"
-        f"Адрес подключения: {client['endpoint'] or '—'}\n"
-        f"IP: {addresses}\n"
+        f"<b>{escape(client['name'])} · Статистика</b>\n\n"
+        f"Ключ  <code>{escape(key[:8])}…</code>\n"
+        f"Адрес подключения  <code>{escape(client['endpoint'] or '—')}</code>\n"
+        f"IP  <code>{escape(addresses or '—')}</code>\n"
         f"Рукопожатие: {format_handshake(client['latest_handshake'])}\n\n"
-        f"Текущие счётчики сервера\n"
+        "<b>Трафик</b>\n"
         f"От клиента: {format_bytes(client['transfer_rx'])}\n"
         f"К клиенту: {format_bytes(client['transfer_tx'])}"
     )
@@ -383,7 +390,7 @@ def client_stats(client, socket_path):
 async def cb_stats(callback: CallbackQuery, service: ClientService, um: UserManager):
     """Обработчик callback для просмотра статистики клиента."""
     if not um.is_user(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
 
     try:
@@ -399,10 +406,10 @@ async def cb_stats(callback: CallbackQuery, service: ClientService, um: UserMana
             return
         client = await find_client_by_pubkey(service, pubkey)
         if not client:
-            await callback.answer("Client not found.", show_alert=True)
+            await callback.answer("Клиент не найден. Обновите список.", show_alert=True)
             return
         if not can_view_client(callback.from_user.id, um, client):
-            await callback.answer("Access denied.", show_alert=True)
+            await callback.answer("Доступ запрещён.", show_alert=True)
             return
         if period:
             await callback.answer()
@@ -412,7 +419,7 @@ async def cb_stats(callback: CallbackQuery, service: ClientService, um: UserMana
             )
             return
         text, rows = client_stats(client, service.cfg.wg_mon_socket)
-        await callback.message.answer(text, reply_markup=views.keyboard(*rows) if rows else None)
+        await callback.message.answer(text, parse_mode="HTML", reply_markup=views.keyboard(*rows) if rows else None)
         await callback.answer()
     except ClientServiceError as e:
         infoLog.error("Stats failed: %s", e)
@@ -440,23 +447,23 @@ async def send_traffic_report(message, socket_path, pubkey, period, *, text_only
         await message.answer("Первый замер для этого клиента ещё не получен.")
         return
     started = datetime.datetime.fromtimestamp(
-        report["accounting_started_at"], datetime.timezone.utc,
-    ).strftime("%Y-%m-%d %H:%M UTC")
+        report["accounting_started_at"], MOSCOW,
+    ).strftime("%d.%m.%Y %H:%M МСК")
     end = datetime.datetime.fromtimestamp(
-        report["end"], datetime.timezone.utc,
-    ).strftime("%Y-%m-%d %H:%M UTC")
+        report["end"], MOSCOW,
+    ).strftime("%d.%m.%Y %H:%M МСК")
     totals = report["totals"]
     coverage = "Полный период" if report["complete"] else "Неполный период, показан учтённый трафик"
     caption = (
-        f"Трафик за период «{REPORT_LABELS[period]}»\n"
-        f"RX (от клиента) — {format_bytes(totals['rx'])}\n"
-        f"TX (к клиенту) — {format_bytes(totals['tx'])}\n"
-        f"Начало учёта — {started}\nДо {end}\n{coverage}"
+        f"<b>Трафик · {REPORT_LABELS[period]}</b>\n\n"
+        f"От клиента  {format_bytes(totals['rx'])}\n"
+        f"К клиенту  {format_bytes(totals['tx'])}\n"
+        f"\nНачало учёта · {started}\nДо {end}\n{coverage}"
     )
     if report["uncertain_intervals"]:
         caption += "\nТрафик с неизвестным временем внутри пропуска может входить в итог."
     if text_only or not report["series"]:
-        await message.answer(caption)
+        await message.answer(caption, parse_mode="HTML")
         return
     chart = await asyncio.to_thread(traffic_chart, report["series"], format_bytes)
     group_size = (len(report["series"]) + CHART_MAX_BARS - 1) // CHART_MAX_BARS
@@ -473,9 +480,11 @@ async def send_traffic_report(message, socket_path, pubkey, period, *, text_only
         buttons.append(InlineKeyboardButton(
             text="К обзору", callback_data=build_callback_data(CB_STATS, pubkey, overview),
         ))
+    if compact_ui():
+        buttons.append(views.button("К клиенту", "ui:card:all:0", pubkey))
     markup = InlineKeyboardMarkup(inline_keyboard=[[button] for button in buttons]) if buttons else None
     await message.answer_photo(
-        BufferedInputFile(chart, filename="traffic.png"), caption=caption, reply_markup=markup,
+        BufferedInputFile(chart, filename="traffic.png"), caption=caption, parse_mode="HTML", reply_markup=markup,
     )
 
 
@@ -494,11 +503,11 @@ async def cmd_addclient(
         um (UserManager): Менеджер пользователей для проверки доступа.
     """
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if not command.args:
         await message.answer(
-            f"Usage: /addclient <name>\nИли нажмите {BTN_ADD_CLIENT} в меню."
+            f"Использование: /addclient <name>\nИли нажмите {BTN_ADD_CLIENT} в меню."
         )
         return
     name = command.args.strip()
@@ -515,7 +524,7 @@ async def fsm_addclient_name(
     """Принимает имя клиента в диалоге добавления."""
     if not um.is_user(message.from_user.id):
         await state.clear()
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
     if message.text in ADMIN_MENU_BUTTONS:
@@ -528,8 +537,8 @@ async def fsm_addclient_name(
         service.clients.validate_name(name)
     except ClientManagerError:
         await message.answer(
-            "Неверное имя. Допустимы: латиница, цифры, `-`, `_`.\n"
-            "Попробуйте ещё раз или нажмите ❌ Отмена."
+            "<b>Имя не подходит</b>\n\nПопробуйте ещё раз. Например, <code>laptop_2</code>.",
+            parse_mode="HTML", reply_markup=add_client_cancel_keyboard(),
         )
         return
 
@@ -542,10 +551,10 @@ async def cb_addclient_cancel(
 ):
     """Отмена диалога добавления клиента."""
     if not um.is_user(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
     await state.clear()
-    await callback.message.edit_text("Добавление клиента отменено.")
+    await callback.message.edit_text("Добавление клиента отменено.", reply_markup=views.clients_back())
     await callback.answer()
 
 
@@ -563,12 +572,12 @@ async def cmd_removeclient(
         um (UserManager): Менеджер пользователей для проверки доступа.
     """
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if not command.args:
         await message.answer(
-            "Usage: /removeclient <name>\n"
-            f"Или выберите клиента в разделе «{BTN_CLIENTS}» и откройте удаление."
+            "Использование: /removeclient <name>\n"
+            f"Выберите «{BTN_CLIENTS}» → устройство → «Управление клиентом» → «Удалить клиента»."
         )
         return
     name = command.args.strip()
@@ -580,7 +589,7 @@ async def cmd_removeclient(
 async def cmd_listclients(message: Message, service: ClientService, um: UserManager):
     """Обработчик команды /listclients."""
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     try:
         await send_clients_page(message, service, um, actor_id=message.from_user.id)
@@ -594,7 +603,7 @@ async def cb_clients_page(
 ):
     """Переключение страницы списка клиентов."""
     if not um.is_user(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
     page = parse_callback_index(callback.data, CB_CLIENTS_PAGE)
     try:
@@ -612,12 +621,12 @@ async def cmd_rotateclient(
 ):
     """Обработчик команды /rotateclient — запрос подтверждения."""
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
     if not command.args:
         await message.answer(
-            "Usage: /rotateclient <name>\n"
-            f"Или выберите клиента в разделе «{BTN_CLIENTS}» и откройте смену ключей."
+            "Использование: /rotateclient <name>\n"
+            f"Выберите «{BTN_CLIENTS}» → устройство → «Управление клиентом» → «Сменить ключи»."
         )
         return
     name = command.args.strip()
@@ -631,7 +640,7 @@ async def cb_rotate_ask(
 ):
     """Кнопка «Ротация» на карточке клиента — показать confirm."""
     if not um.is_user(callback.from_user.id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
     pubkey = parse_callback_suffix(callback.data, CB_ROTATE_ASK)
     await prompt_rotate(
@@ -644,11 +653,11 @@ async def cb_rotate(callback: CallbackQuery, service: ClientService, um: UserMan
     """Подтверждение или отмена ротации ключей."""
     actor_id = callback.from_user.id
     if not um.is_user(actor_id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
 
     if callback.data == CB_ROTATE_CANCEL:
-        await callback.message.edit_text("Ротация отменена.")
+        await callback.message.edit_text("Смена ключей отменена.", reply_markup=views.clients_back())
         await callback.answer()
         return
 
@@ -666,14 +675,14 @@ async def cb_rotate(callback: CallbackQuery, service: ClientService, um: UserMan
     except Exception:
         infoLog.exception("Rotate delivery failed")
         await callback.answer(
-            "Не удалось закончить выдачу. Нажмите «Подтвердить» ещё раз.",
+            "Не удалось закончить выдачу. Нажмите «Сменить ключи» ещё раз.",
             show_alert=True,
         )
     else:
         await callback.answer()
         await callback.message.edit_text(
-            f"✅ Ключи клиента '{res.record.name}' обновлены.\n"
-            "Используйте новый .conf или QR-код."
+            f"<b>Ключи обновлены</b>\n\n{escape(res.record.name)} · Используйте новый профиль.",
+            parse_mode="HTML", reply_markup=views.clients_back(),
         )
 
 
@@ -681,11 +690,11 @@ async def cb_remove(callback: CallbackQuery, service: ClientService, um: UserMan
     """Запрос, подтверждение или отмена удаления клиента."""
     actor_id = callback.from_user.id
     if not um.is_user(actor_id):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
 
     if callback.data == CB_REMOVE_CANCEL:
-        await callback.message.edit_text("Удаление отменено.")
+        await callback.message.edit_text("Удаление отменено.", reply_markup=views.clients_back())
         await callback.answer()
         return
 
@@ -702,15 +711,15 @@ async def cb_remove(callback: CallbackQuery, service: ClientService, um: UserMan
     pubkey = parse_callback_suffix(callback.data, CB_REMOVE_CONFIRM)
     client = await find_client_by_pubkey(service, pubkey)
     if not client:
-        await callback.answer("Client not found.", show_alert=True)
+        await callback.answer("Клиент не найден. Обновите список.", show_alert=True)
         return
     if not can_manage_client(actor_id, um, client):
-        await callback.answer("Access denied.", show_alert=True)
+        await callback.answer("Доступ запрещён.", show_alert=True)
         return
     name = client.get("display_name", client["name"])
     try:
         await service.delete_client(client, actor_id=actor_id, um=um)
-        await callback.message.edit_text(f"✅ Клиент «{name}» удалён.")
+        await callback.message.edit_text(f"<b>{escape(name)} удалён</b>", parse_mode="HTML", reply_markup=views.clients_back())
         await callback.answer()
     except ClientServiceError as e:
         infoLog.error("Remove failed for %s: %s", name, e)

@@ -1,6 +1,12 @@
 """Tests for error_messages.py."""
 
+from wg_bot.messages import (
+    ACCESS_DENIED,
+    CLIENT_ALREADY_EXISTS,
+    INVALID_CLIENT_NAME,
+)
 from wg_bot.peers.profiles import ClientManagerError
+from wg_bot.peers.service import ClientServiceError
 from wg_bot.telegram.error_messages import (
     GENERIC_CLIENT_ERROR,
     GENERIC_ERROR,
@@ -8,12 +14,6 @@ from wg_bot.telegram.error_messages import (
     format_drift_error,
     user_facing_error,
 )
-from wg_bot.messages import (
-    ACCESS_DENIED,
-    CLIENT_ALREADY_EXISTS,
-    INVALID_CLIENT_NAME,
-)
-from wg_bot.peers.service import ClientServiceError
 from wg_bot.users import UserManagerError
 
 
@@ -59,4 +59,4 @@ class TestAdminDiagnostic:
     def test_format_drift_error(self):
         msg = format_drift_error(Exception("socket /run/wg-admin.sock"))
         assert "socket /run/wg-admin.sock" in msg
-        assert msg.startswith("❌ Ошибка drift check:")
+        assert msg.startswith("Не удалось сравнить конфигурации ·")

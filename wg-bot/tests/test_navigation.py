@@ -12,7 +12,8 @@ from aiogram.methods import AnswerCallbackQuery, EditMessageText, SendMessage
 from aiogram.types import Update
 
 from wg_bot.telegram import views
-from wg_bot.telegram.handlers.common import cmd_start
+from wg_bot.telegram.delivery import send_client_profile
+from wg_bot.telegram.handlers.common import cmd_start, handle_menu
 from wg_bot.telegram.handlers.navigation import cb_navigation
 from wg_bot.telegram.keyboards import BTN_ADD_CLIENT, BTN_HELP, BTN_MORE, main_menu
 from wg_bot.wg_admin_client import DriftReport, InterfaceStatus
@@ -52,7 +53,10 @@ def ui(monkeypatch):
     clients = [client(i) for i in range(1, 10)]
     service = SimpleNamespace(
         cfg=SimpleNamespace(
-            status_online_threshold_sec=180, client_endpoint=lambda: None, wg_mon_socket=None
+            status_online_threshold_sec=180,
+            client_endpoint=lambda: "vpn.example:443",
+            wg_mon_socket=None,
+            wg_health_enabled=False,
         ),
         list_clients_merged=AsyncMock(return_value=clients),
     )
@@ -63,7 +67,7 @@ def ui(monkeypatch):
     dp.callback_query.register(partial(cb_navigation, service=service, wg_admin=api, um=um))
     dp.message.register(partial(cmd_start, service=service, wg_admin=api, um=um))
 
-    async def press(data):
+    async def press(data, *, photo=False):
         bot.session.reset_mock()
         actor = {"id": 42, "first_name": "User", "is_bot": False}
         msg = {
@@ -73,6 +77,9 @@ def ui(monkeypatch):
             "from": {"id": bot.id, "first_name": "Bot", "is_bot": True},
             "text": "VPN",
         }
+        if photo:
+            del msg["text"]
+            msg["photo"] = [dict(file_id="file", file_unique_id="id", width=512, height=512)]
         if data == "/start":
             msg.update({"from": actor, "text": data})
             update = Update(update_id=1, message=msg)
@@ -93,7 +100,7 @@ def ui(monkeypatch):
             assert isinstance(calls[0], AnswerCallbackQuery)
         return calls[-1]
 
-    return SimpleNamespace(press=press, clients=clients, um=um, api=api)
+    return SimpleNamespace(press=press, clients=clients, um=um, api=api, cfg=service.cfg, bot=bot)
 
 
 @pytest.mark.parametrize("admin", [True, False])
@@ -115,7 +122,12 @@ async def test_start_refresh_and_visibility(ui):
     ui.api.detect_drift.assert_not_called()
     ui.um.is_admin.return_value = True
     refresh = await ui.press("ui:status")
-    assert "wg0" in refresh.text and "9 из 9" in refresh.text
+    assert "wg0" not in refresh.text and "9 из 9" in refresh.text
+    assert "vpn.example" not in refresh.text and "МСК" in refresh.text
+    assert refresh.parse_mode == "HTML"
+    ui.api.detect_drift.assert_not_called()
+    details = await ui.press("ui:diagnostics")
+    assert "wg0" in details.text and "vpn.example:443" in details.text
     ui.api.detect_drift.assert_awaited_once()
 
 
@@ -159,7 +171,9 @@ async def test_recheck_ownership_and_pending_issue(ui):
     assert actions(denied.reply_markup) == ["ui:list:all:0"]
 
 
-@pytest.mark.parametrize("data", ["ui:load", "ui:drift", "ui:operators:0", "ui:more"])
+@pytest.mark.parametrize(
+    "data", ["ui:diagnostics", "ui:load", "ui:drift", "ui:operators:0", "ui:more"]
+)
 async def test_admin_only(ui, data):
     denied = await ui.press(data)
     assert isinstance(denied, AnswerCallbackQuery) and denied.show_alert
@@ -228,3 +242,96 @@ def test_max_page_and_callback_size():
     c = client(1)
     kb = views.card_keyboard(c, "online", 9999, manage=True, settings=False)
     assert max(len(data.encode()) for data in actions(kb)) == 64
+
+
+@pytest.mark.parametrize(
+    "failed,expected",
+    [
+        (None, "🟢 VPN работает"),
+        ("eu6", "Выходной узел · недоступен"),
+        ("client", "Входной узел · недоступен"),
+        ("dns", "перебоями"),
+    ],
+)
+async def test_live_gateway_checks(ui, monkeypatch, failed, expected):
+    checks = {
+        name: {"failures": 3 if failed == name else 0}
+        for name in ("wg-ru-clients", "client", "wg-ru-eu", "tunnel", "eu4", "eu6", "dns")
+    }
+    fetch = AsyncMock(return_value=checks)
+    monkeypatch.setattr("wg_bot.telegram.handlers.status.fetch_health", fetch)
+    ui.cfg.wg_health_enabled = True
+    ui.cfg.wg_mon_socket = "/monitor"
+    await ui.press("ui:status")
+    fetch.assert_not_called()
+    ui.um.is_admin.return_value = True
+    status = await ui.press("ui:status")
+    assert expected in status.text
+    fetch.assert_awaited_once_with("/monitor")
+    if failed:
+        assert "🟢 VPN работает" not in status.text
+
+
+async def test_unavailable_health_keeps_client_count(ui, monkeypatch):
+    ui.um.is_admin.return_value = True
+    ui.cfg.wg_health_enabled = True
+    ui.cfg.wg_mon_socket = "/monitor"
+    monkeypatch.setattr(
+        "wg_bot.telegram.handlers.status.fetch_health", AsyncMock(side_effect=ValueError)
+    )
+    status = await ui.press("ui:status")
+    assert "нет данных" in status.text and "9 из 9" in status.text
+    assert "🟢 VPN работает" not in status.text
+
+
+async def test_escaped_names_and_help(ui):
+    c = ui.clients[0]
+    c["name"] = "One <two> & three"
+    for action in ("card", "stat", "edit"):
+        card = await ui.press(f"ui:{action}:all:0:{c['pubkey']}")
+        assert "One &lt;two&gt; &amp; three" in card.text
+        assert card.parse_mode == "HTML"
+    guide = await ui.press("ui:help")
+    assert "ui:commands" in actions(guide.reply_markup)
+    commands = await ui.press("ui:commands")
+    assert "/addclient" in commands.text and "/adduser" not in commands.text
+    assert commands.parse_mode is None
+
+
+async def test_temporary_keyboard_message_removed(ui):
+    pending = AsyncMock()
+    ui.bot.session.return_value = pending
+    await ui.press("/start")
+    pending.delete.assert_awaited_once()
+    first, second = [call.args[1] for call in ui.bot.session.await_args_list]
+    assert first.disable_notification
+    assert [b.text for b in first.reply_markup.keyboard[0]] == ["Статус", "Клиенты"]
+    assert "ui:status" in actions(second.reply_markup)
+
+
+@pytest.mark.parametrize("text", ["➕ Клиент", "＋ Клиент"])
+async def test_old_and_new_keyboards_enter_same_dialog(ui, text):
+    msg = SimpleNamespace(text=text, from_user=SimpleNamespace(id=42), answer=AsyncMock())
+    state = AsyncMock()
+    await handle_menu(msg, state, ui.api, ui.cfg, None, ui.um)
+    state.set_state.assert_awaited_once()
+    assert "Имя клиента" in msg.answer.await_args.args[0]
+
+
+async def test_profile_and_chart_return_to_text(ui):
+    profile = SimpleNamespace(
+        record=SimpleNamespace(name="phone", pubkey=ui.clients[0]["pubkey"]), conf_text="sample"
+    )
+    msg = AsyncMock()
+
+    async def deliver(result, send_document, send_qr):
+        await send_document(result)
+        await send_qr(result)
+
+    await send_client_profile(msg, SimpleNamespace(deliver_profile=deliver), profile)
+    assert msg.answer_document.await_args.kwargs["document"].filename == "phone.conf"
+    links = actions(msg.answer_photo.await_args.kwargs["reply_markup"])
+    for callback in links + ["ui:status"]:
+        response = await ui.press(callback, photo=True)
+        assert isinstance(response, SendMessage)
+        assert response.parse_mode == "HTML"

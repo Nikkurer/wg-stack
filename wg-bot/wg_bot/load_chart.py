@@ -7,9 +7,11 @@ from math import ceil
 
 from PIL import Image, ImageDraw, ImageFont
 
-DIRECTIONS = {"both": "Оба", "rx": "От клиентов", "tx": "К клиентам"}
-TOTAL_COLORS = {"both": "#2064df", "rx": "#a83828", "tx": "#1b619c"}
-INK = "#122541"
+DIRECTIONS = {"both": "Сумма", "rx": "От клиентов", "tx": "К клиентам"}
+BACKGROUND = "#15283e"
+GRID = "#36516b"
+TOTAL_COLORS = {"both": "#79bcff", "rx": "#61ddc1", "tx": "#79bcff"}
+INK = "#f0f6ff"
 MOSCOW = timezone(timedelta(hours=3))
 
 
@@ -30,7 +32,7 @@ def load_rates(report, direction):
     return totals, clients
 
 
-def _font(size):
+def chart_font(size):
     for name in ("DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"):
         try:
             return ImageFont.truetype(name, size)
@@ -40,7 +42,7 @@ def _font(size):
 
 
 def _client_color(index):
-    rgb = hsv_to_rgb((index * 0.61803398875) % 1, (0.72, 0.9)[index % 2], 0.72)
+    rgb = hsv_to_rgb((0.46 + index * 0.61803398875) % 1, (0.56, 0.68)[index % 2], 0.98)
     return tuple(round(channel * 255) for channel in rgb)
 
 
@@ -111,7 +113,7 @@ def _draw_panel(image, draw, box, title, series, font):
     maximum = max((value for rates, _ in series for value in rates if value is not None), default=0) or 1
     for step in range(5):
         y = bottom - (bottom - top) * step / 4
-        draw.line((left, y, right, y), fill="#dbe2ea", width=2)
+        draw.line((left, y, right, y), fill=GRID, width=2)
         draw.text((left - 16, y), f"{maximum * step / 4:.3g}", font=axis, fill=INK, anchor="rm")
 
     if any(value is not None for rates, _ in series for value in rates):
@@ -125,11 +127,11 @@ def vpn_load_png(report, names, direction):
     totals, rates = load_rates(report, direction)
     clients = report["clients"]
     palette = [_client_color(index) for index in range(len(clients))]
-    columns = 4
-    image = Image.new("RGB", (1600, 980 + ceil(len(clients) / columns) * 31), "#ffffff")
+    columns = 3
+    image = Image.new("RGB", (1600, 980 + ceil(len(clients) / columns) * 39), BACKGROUND)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 898, 1600, image.height), fill="#eff4fb")
-    axis, heading, legend = _font(23), _font(32), _font(23)
+    draw.rectangle((0, 898, 1600, image.height), fill="#20364c")
+    axis, heading, legend = chart_font(27), chart_font(36), chart_font(26)
     left, right = 144, 1545
     _draw_panel(image, draw, (left, 85, right, 370), "Суммарная скорость · Мбит/с",
                 [(totals, TOTAL_COLORS[direction])], (axis, heading))
@@ -156,19 +158,19 @@ def vpn_load_png(report, names, direction):
         seconds = report["start"] + (report["end"] - report["start"]) * value / 4
         stamp = datetime.fromtimestamp(seconds, MOSCOW).strftime("%d.%m %H:%M")
         draw.text((x, 819), stamp, font=axis, fill=INK, anchor=("lt" if value == 0 else "rt" if value == 4 else "mt"))
-    draw.text((left, 862), "Время МСК · " + DIRECTIONS[direction] + "    /    В легенде указана пиковая скорость", font=axis, fill=INK)
+    draw.text((left, 862), f"МСК · {DIRECTIONS[direction]} · Пиковая скорость по клиентам", font=axis, fill=INK)
     for index, (client, color, client_rates) in enumerate(zip(clients, palette, rates, strict=True)):
         key = client["public_key"]
         label = " ".join(names.get(key, "").split()) or key[:12]
         label = f"{index + 1}. {label}"
         maximum = max((value for value in client_rates if value is not None), default=None)
         suffix = f" · {maximum:.3g} Мбит/с" if maximum is not None else " · нет данных"
-        available = 340 - draw.textlength(suffix, font=legend)
+        available = 450 - draw.textlength(suffix, font=legend)
         if draw.textlength(label, font=legend) > available:
-            while draw.textlength(label + "…", font=legend) > available:
+            while label and draw.textlength(label + "…", font=legend) > available:
                 label = label[:-1]
             label += "…"
-        x, y = 55 + index % columns * 390, 927 + index // columns * 31
+        x, y = 55 + index % columns * 516, 927 + index // columns * 39
         draw.line((x, y, x + 24, y), fill=color, width=5)
         draw.text((x + 35, y), label + suffix, font=legend, fill=INK, anchor="lm")
     output = BytesIO()

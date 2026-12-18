@@ -1,12 +1,7 @@
 import pytest
 
 from wg_bot.peers.listing import (
-    CLIENTS_PAGE_SIZE,
     WG_PUBKEY_LEN,
-    client_by_name,
-    client_by_pubkey,
-    paginate_clients,
-    sort_clients,
 )
 from wg_bot.telegram.keyboards import (
     BTN_ADD_CLIENT,
@@ -16,8 +11,9 @@ from wg_bot.telegram.keyboards import (
     CB_STATS,
     CB_USER_ADD_ROLE,
     CB_USER_REMOVE_ASK,
-    CallbackDataTooLongError,
+    CLASSIC_LABELS,
     TELEGRAM_CALLBACK_DATA_MAX_BYTES,
+    CallbackDataTooLongError,
     add_client_cancel_keyboard,
     add_user_cancel_keyboard,
     add_user_pick_keyboard,
@@ -25,6 +21,7 @@ from wg_bot.telegram.keyboards import (
     build_callback_data,
     client_actions_keyboard,
     clients_pagination_keyboard,
+    compact_ui,
     main_menu,
     operator_remove_confirm_keyboard,
     operator_row_keyboard,
@@ -147,13 +144,13 @@ def test_parse_callback_suffix_for_pubkey():
 def test_admin_main_menu_has_add_client_button():
     kb = main_menu(is_admin=True, is_user=True)
     labels = {btn.text for row in kb.keyboard for btn in row}
-    assert BTN_ADD_CLIENT in labels
+    assert (BTN_ADD_CLIENT if compact_ui() else CLASSIC_LABELS[BTN_ADD_CLIENT]) in labels
 
 
 def test_viewer_main_menu_has_add_client_button():
     kb = main_menu(is_admin=False, is_user=True)
     labels = {btn.text for row in kb.keyboard for btn in row}
-    assert BTN_ADD_CLIENT in labels
+    assert (BTN_ADD_CLIENT if compact_ui() else CLASSIC_LABELS[BTN_ADD_CLIENT]) in labels
 
 
 def test_operator_row_superadmin_has_no_remove():

@@ -97,6 +97,38 @@ def format_drift_status_line(report: DriftReport) -> str:
     return f"⚠️ Storage: drift detected ({count} {word}) — /drift для деталей"
 
 
+def _node_state(checks, required):
+    failures = [checks[key]["failures"] for key in required if key in checks]
+    if any(n >= 3 for n in failures):
+        return "недоступен"
+    if any(failures):
+        return "есть ошибки"
+    return "доступен" if len(failures) == len(required) else "нет данных"
+
+
+def compact_status(status, clients, threshold, is_admin, checks):
+    online = count_clients_online(clients, online_threshold_sec=threshold)
+    up = _entry_up(status)
+    title = "🟢 Интерфейс VPN активен" if up else "🔴 Интерфейс VPN отключён"
+    nodes = []
+    if is_admin:
+        entry = _node_state(checks, ["wg-ru-clients", "client"]) if up else "недоступен"
+        exit_checks = ["wg-ru-eu", "tunnel", "eu4"]
+        if "eu6" in checks:
+            exit_checks.append("eu6")
+        exit_state = _node_state(checks, exit_checks)
+        nodes = [f"🇷🇺 Входной узел · {entry}", f"🇪🇺 Выходной узел · {exit_state}"]
+        if up:
+            if any(item["failures"] for item in checks.values()):
+                title = "🟡 VPN работает с перебоями"
+            elif entry == exit_state == "доступен" and "dns" in checks:
+                title = "🟢 VPN работает"
+            else:
+                title = "⚪ Нет полной проверки VPN"
+    label = "Клиенты в сети" if is_admin else "Ваши клиенты в сети"
+    return "\n".join([f"<b>{title}</b>", "", f"<b>{label}</b>  {online} из {len(clients)}", *nodes])
+
+
 def format_status_message(
     *,
     status: InterfaceStatus,
@@ -106,21 +138,10 @@ def format_status_message(
     online_threshold_sec: int = DEFAULT_ONLINE_THRESHOLD_SEC,
     drift_report: Optional[DriftReport] = None,
     compact: bool = False,
+    checks: dict | None = None,
 ) -> str:
     if compact:
-        online = count_clients_online(clients, online_threshold_sec=online_threshold_sec)
-        title = "🟢 Интерфейс VPN активен" if _entry_up(status) else "🔴 Интерфейс VPN не активен"
-        label = "Клиенты" if is_admin else "Ваши клиенты"
-        lines = [title, "", f"{label} в сети: {online} из {len(clients)}"]
-        if is_admin:
-            lines.append(f"Интерфейс: {status.name} · {status.state}")
-        if _entry_up(status) and cfg.client_endpoint():
-            lines.append(f"Адрес сервера: {cfg.client_endpoint()}")
-        if is_admin and drift_report is not None:
-            count = _drift_issue_count(drift_report)
-            lines.append("✅ Конфигурации совпадают" if drift_report.in_sync
-                         else f"⚠️ Расхождения: {count} · /drift")
-        return "\n".join(lines)
+        return compact_status(status, clients, online_threshold_sec, is_admin, checks or {})
     lines = ["📊 Статус VPN", "", format_vpn_server_line(status, is_admin=is_admin)]
     summary = format_client_summary_line(
         clients, online_threshold_sec=online_threshold_sec, is_admin=is_admin

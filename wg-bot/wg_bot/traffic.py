@@ -1,11 +1,13 @@
 """Fetch history from the local collector and render a PNG for Telegram."""
 
-from datetime import datetime, timezone
-from io import BytesIO
 import math
+from datetime import datetime
+from io import BytesIO
 
 import httpx
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+
+from wg_bot.load_chart import BACKGROUND, GRID, INK, MOSCOW, TOTAL_COLORS, chart_font
 
 PERIOD_LABELS = {"24h": "24 часа", "7d": "7 дней", "30d": "30 дней", "all": "Всё время"}
 
@@ -49,17 +51,17 @@ async def fetch_traffic(socket_path, public_key, period, *, bucket=None):
 
 
 def traffic_chart(series, format_bytes):
-    image = Image.new("RGB", (1600, 760), "#ffffff")
+    image = Image.new("RGB", (1600, 760), BACKGROUND)
     draw = ImageDraw.Draw(image)
-    font = ImageFont.load_default(size=36)
-    colors = {"rx": "#2356b6", "tx": "#128059"}
-    axis_color = "#26313f"
-    incomplete_color = "#e6e9ed"
+    font = chart_font(32)
+    colors = {key: TOTAL_COLORS[key] for key in ("rx", "tx")}
+    axis_color = INK
+    incomplete_color = "#465c74"
     left, top, right, bottom = 245, 120, 1552, 626
     legend = (
-        ("RX Client to server", colors["rx"]),
-        ("TX Server to client", colors["tx"]),
-        ("Incomplete interval", incomplete_color),
+        ("От клиента", colors["rx"]),
+        ("К клиенту", colors["tx"]),
+        ("Неполный интервал", incomplete_color),
     )
     x = left
     for label, color in legend:
@@ -85,7 +87,7 @@ def traffic_chart(series, format_bytes):
             draw.rectangle((start, top, end, bottom), fill=incomplete_color)
     for index in range(5):
         y = bottom - index * (bottom - top) / 4
-        draw.line((left, y, right, y), fill="#ccd4de", width=2)
+        draw.line((left, y, right, y), fill=GRID, width=2)
         draw.text(
             (left - 18, y), format_bytes(maximum * index / 4),
             font=font, fill=axis_color, anchor="rm",
@@ -106,12 +108,12 @@ def traffic_chart(series, format_bytes):
         if len(groups) > 1:
             ticks.append((len(groups) - 1, right, "rt"))
         for index, x, anchor in ticks:
-            time = datetime.fromtimestamp(groups[index][0]["start"], timezone.utc)
+            time = datetime.fromtimestamp(groups[index][0]["start"], MOSCOW)
             draw.text(
-                (x, 652), time.strftime("%m-%d %H:%M"),
+                (x, 652), time.strftime("%d.%m %H:%M"),
                 font=font, fill=axis_color, anchor=anchor,
             )
-    draw.text((left, 706), "UTC", font=font, fill=axis_color, anchor="lt")
+    draw.text((left, 706), "МСК", font=font, fill=axis_color, anchor="lt")
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()

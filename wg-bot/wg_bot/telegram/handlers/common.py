@@ -1,5 +1,6 @@
 """Start, help and reply-menu routing."""
 
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     Message,
@@ -21,6 +22,7 @@ from wg_bot.telegram.keyboards import (
     BTN_OPERATORS,
     BTN_STATUS,
     BTN_VPN_LOAD,
+    MENU_ALIASES,
     compact_ui,
     main_menu,
 )
@@ -38,7 +40,7 @@ async def cmd_start(
     """Приветствие и reply-меню по роли."""
     if not um.is_user(message.from_user.id):
         await message.answer(
-            "Access denied.\nОбратитесь к администратору, чтобы получить доступ к боту."
+            "Доступ запрещён.\nОбратитесь к администратору, чтобы получить доступ к боту."
         )
         return
     await state.clear()
@@ -50,12 +52,18 @@ async def cmd_start(
         username=user.username,
     )
     is_admin = um.is_admin(message.from_user.id)
-    await message.answer(
-        "WireGuard · Управление VPN\nВыберите действие в меню. Справка — /help",
-        reply_markup=main_menu(is_admin=is_admin),
-    )
-    if compact_ui():
-        await cmd_status(message, wg_admin, service.cfg, service, um)
+    menu = main_menu(is_admin=is_admin)
+    if not compact_ui():
+        await message.answer("WireGuard · Управление VPN\nСправка — /help", reply_markup=menu)
+        return
+    # Telegram accepts only one markup per message. Install the persistent
+    # keyboard separately, then keep just the interactive status in history.
+    pending = await message.answer("Обновляю статус…", reply_markup=menu, disable_notification=True)
+    await cmd_status(message, wg_admin, service.cfg, service, um)
+    try:
+        await pending.delete()
+    except TelegramAPIError:
+        pass  # The status was already delivered.
 
 
 async def handle_menu(
@@ -68,10 +76,10 @@ async def handle_menu(
 ):
     """Маршрутизация нажатий reply-меню к существующим handlers."""
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
         return
 
-    text = message.text
+    text = MENU_ALIASES.get(message.text, message.text)
     await state.clear()
 
     if text == BTN_STATUS:
@@ -79,7 +87,9 @@ async def handle_menu(
     elif text == BTN_CLIENTS:
         await cmd_listclients(message, service, um)
     elif text == BTN_MORE and um.is_admin(message.from_user.id):
-        await message.answer("Управление VPN", reply_markup=views.more_keyboard())
+        await message.answer(
+            "<b>Управление VPN</b>", parse_mode="HTML", reply_markup=views.more_keyboard()
+        )
     elif text == BTN_HELP:
         await cmd_help(message, um)
     elif text == BTN_ADD_CLIENT:
@@ -95,7 +105,11 @@ async def handle_menu(
 async def cmd_help(message: Message, um: UserManager):
     """Обработчик команды /help."""
     if not um.is_user(message.from_user.id):
-        await message.answer("Access denied.")
+        await message.answer("Доступ запрещён.")
+        return
+    if compact_ui():
+        text, markup = views.help_screen(um.is_admin(message.from_user.id))
+        await views.present(message, text, markup, edit=False, html=True)
         return
     await message.answer(
         help_text(um.is_admin(message.from_user.id)),
@@ -105,48 +119,34 @@ async def cmd_help(message: Message, um: UserManager):
 
 def help_text(is_admin: bool) -> str:
     lines = [
-        "Управление WireGuard\n",
-        "Меню:",
-        f"  {BTN_STATUS} — статус VPN-сервера и сводка по клиентам",
-        f"  {BTN_CLIENTS} — список клиентов (на карточке — статистика)",
-        f"  {BTN_HELP} — эта справка",
-        f"  {BTN_ADD_CLIENT} — создать нового клиента",
+        "Управление VPN",
+        "",
+        "/status — состояние VPN",
+        "/listclients — список клиентов",
+        "/findpeer запрос — найти по имени, адресу или ключу",
+        "/addclient имя — добавить устройство",
+        "/resumeprofile имя — завершить выдачу профиля",
+        "/rotateclient имя — сменить ключи",
+        "/removeclient имя — удалить клиента",
     ]
     if is_admin:
-        if compact_ui():
-            lines.append("Дополнительные функции — в меню «Ещё».")
         lines += [
-            "  /health — состояние VPN, DNS и маршрутов",
-            f"  {BTN_VPN_LOAD} (/vpnload) — графики скорости VPN и отдельных клиентов",
-            "  /drift — проверить расхождения между хранилищем и WireGuard",
-            f"  {BTN_OPERATORS} — добавить или удалить оператора",
             "",
-            "Вы можете управлять всеми клиентами.",
+            "Диагностика",
+            "/health — проверить узлы, DNS и маршруты",
+            "/vpnload — нагрузка VPN",
+            "/drift — проверить расхождения",
             "",
-            "Команды:",
-            "  /addclient <name> — создать клиента",
-            "  /resumeprofile <name> — завершить выдачу профиля",
-            "  /findpeer <запрос> — поиск по имени, адресу или ключу",
-            "  /peeradd <key> — зарегистрировать публичный ключ",
-            "  /peeredit <key> — изменить поля пира",
-            "  /ippool — посмотреть занятые адреса",
-            "  /interface — управление интерфейсом и восстановление",
-            "  /removeclient <name> — удалить клиента",
-            "  /rotateclient <name> — ротация ключей",
-            "  /adduser <id> <admin|user> — добавить оператора (admin — только superadmin)",
-            "  /removeuser <id> — удалить оператора",
+            "Администрирование",
+            "/listusers — список операторов",
+            "/adduser ID роль — добавить оператора (user или admin)",
+            "/removeuser ID — удалить оператора",
+            "/peeradd ключ — зарегистрировать публичный ключ",
+            "/peeredit ключ — изменить параметры клиента",
+            "/ippool — занятые адреса",
+            "/interface — управление интерфейсом",
         ]
     else:
-        lines += [
-            "",
-            "Вы можете управлять только своими клиентами.",
-            "",
-            "Команды:",
-            "  /addclient <name> — создать клиента",
-            "  /resumeprofile <name> — завершить выдачу профиля",
-            "  /findpeer <запрос> — поиск по имени, адресу или ключу",
-            "  /removeclient <name> — удалить своего клиента",
-            "  /rotateclient <name> — ротация ключей своего клиента",
-        ]
-    lines += ["", "Если кнопки меню не видны — отправьте /start."]
+        lines += ["", "Вы можете управлять только своими клиентами."]
+    lines += ["", "/start — вернуть меню"]
     return "\n".join(lines)

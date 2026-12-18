@@ -4,18 +4,17 @@ import base64
 import binascii
 import ipaddress
 import logging
+from html import escape
 
 from aiogram.filters import CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
     Message,
 )
 
 from wg_bot.peers.service import ClientService, ClientServiceError
-from wg_bot.telegram.keyboards import validate_callback_data
+from wg_bot.telegram import views
 from wg_bot.users import UserManager
 from wg_bot.wg_admin_client import WgAdminClient, WgAdminError
 
@@ -87,7 +86,7 @@ async def cmd_peer_admin(
         await message.answer("Пир отсутствует после операции.")
         return
     await message.answer(
-        f"Пир {peer.public_key}\nАдреса: {', '.join(peer.allowed_ips)}"
+        f"<b>Клиент сохранён</b>\n\n<code>{escape(peer.public_key)}</code>\nАдреса · {escape(', '.join(peer.allowed_ips))}", parse_mode="HTML"
     )
 
 
@@ -101,7 +100,7 @@ async def cmd_ippool(message: Message, api: WgAdminClient, um: UserManager):
         logger.warning("IP pool failed: %s", exc)
         await message.answer("Не удалось прочитать пул адресов.")
         return
-    header = f"Пул: {report.pool}\nСервер: {', '.join(report.server) or '—'}"
+    header = f"Занятые адреса · {report.pool}\nСервер · {', '.join(report.server) or '—'}\n"
     page = header
     for peer in report.peers:
         line = f"\n{peer.public_key} · {', '.join(peer.allowed_ips)}"
@@ -135,22 +134,18 @@ async def cmd_interface(
     if action == "import" and service.cfg.wg_backend != "wireguard":
         await message.answer("Импорт из работающего интерфейса доступен для WireGuard.")
         return
+    label = {
+        "up": "Включить интерфейс", "down": "Отключить интерфейс",
+        "restart": "Перезапустить интерфейс", "reload": "Перечитать конфигурацию",
+        "restore": "Восстановить конфигурацию", "import": "Импортировать клиентов",
+    }[action]
+    details = f"\n\nКопия · {escape(backup or 'последняя')}" if action == "restore" else ""
     prompt = await message.answer(
-        f"Операция {action}"
-        + (f" · {backup or 'последний бэкап'}" if action == "restore" else ""),
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="Подтвердить",
-                        callback_data=validate_callback_data("interface:confirm"),
-                    ),
-                    InlineKeyboardButton(
-                        text="Отмена",
-                        callback_data=validate_callback_data("interface:cancel"),
-                    ),
-                ]
-            ]
+        f"<b>{label}?</b>{details}",
+        parse_mode="HTML",
+        reply_markup=views.keyboard(
+            [views.button("Отмена", "interface:cancel")],
+            [views.button(label, "interface:confirm")],
         ),
     )
     await state.update_data(interface_action=(prompt.message_id, action, backup))

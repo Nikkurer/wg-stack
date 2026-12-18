@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 
-from wg_bot.peers.profiles import ClientManagerError
 from wg_bot.messages import (
     ACCESS_DENIED,
     CLIENT_ALREADY_EXISTS,
@@ -14,14 +13,15 @@ from wg_bot.messages import (
     PROFILE_STALE,
     ROTATE_MANUAL_REISSUE,
 )
+from wg_bot.peers.profiles import ClientManagerError
 from wg_bot.peers.service import ClientServiceError
 from wg_bot.users import UserManagerError
 
 GENERIC_ERROR = (
     "Произошла ошибка. Попробуйте позже или обратитесь к администратору."
 )
-GENERIC_CLIENT_ERROR = "Ошибка при работе с клиентом."
-GENERIC_CALLBACK_ALERT = "Ошибка операции."
+GENERIC_CLIENT_ERROR = "Не удалось обновить клиента. Откройте список и повторите действие."
+GENERIC_CALLBACK_ALERT = "Не удалось выполнить действие. Обновите меню через /start."
 
 _SAFE_CLIENT_MANAGER_MESSAGES = frozenset(
     {
@@ -67,4 +67,4 @@ def admin_diagnostic_detail(exc: Exception) -> str:
 
 
 def format_drift_error(exc: Exception) -> str:
-    return f"❌ Ошибка drift check: {admin_diagnostic_detail(exc)}"
+    return f"Не удалось сравнить конфигурации · {admin_diagnostic_detail(exc)}"

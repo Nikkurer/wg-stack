@@ -32,18 +32,25 @@ from aiogram.types import (
 from wg_bot.operator_add import ADD_USER_REQUEST_ID
 
 # --- Reply menu labels ---
-BTN_PICK_USER = "👤 Выбрать пользователя"
-BTN_STATUS = "📊 Статус"
-BTN_CLIENTS = "👥 Клиенты"
+BTN_PICK_USER = "Выбрать пользователя"
+BTN_STATUS = "Статус"
+BTN_CLIENTS = "Клиенты"
 BTN_MORE = "⋯ Ещё"
-BTN_HELP = "❓ Справка"
-BTN_ADD_CLIENT = "➕ Клиент"
+BTN_HELP = "Справка"
+BTN_ADD_CLIENT = "＋ Клиент"
+CLASSIC_LABELS = {
+    BTN_STATUS: "📊 Статус",
+    BTN_CLIENTS: "👥 Клиенты",
+    BTN_HELP: "❓ Справка",
+    BTN_ADD_CLIENT: "➕ Клиент",
+}
+MENU_ALIASES = {old: new for new, old in CLASSIC_LABELS.items()}
 BTN_DRIFT = "⚠️ Drift"
 BTN_OPERATORS = "👤 Операторы"
 BTN_VPN_LOAD = "Нагрузка VPN"
 
 VIEWER_MENU_BUTTONS = frozenset({BTN_STATUS, BTN_CLIENTS, BTN_HELP})
-ADMIN_MENU_BUTTONS = VIEWER_MENU_BUTTONS | frozenset(
+ADMIN_MENU_BUTTONS = VIEWER_MENU_BUTTONS | frozenset(MENU_ALIASES) | frozenset(
     {BTN_MORE, BTN_ADD_CLIENT, BTN_DRIFT, BTN_OPERATORS, BTN_VPN_LOAD}
 )
 
@@ -120,11 +127,11 @@ def main_menu(*, is_admin: bool, is_user: bool = True) -> ReplyKeyboardMarkup:
             resize_keyboard=True, is_persistent=is_admin,
         )
     rows = [
-        [KeyboardButton(text=BTN_STATUS), KeyboardButton(text=BTN_CLIENTS)],
-        [KeyboardButton(text=BTN_HELP)],
+        [KeyboardButton(text=CLASSIC_LABELS[BTN_STATUS]), KeyboardButton(text=CLASSIC_LABELS[BTN_CLIENTS])],
+        [KeyboardButton(text=CLASSIC_LABELS[BTN_HELP])],
     ]
     if is_user:
-        rows.append([KeyboardButton(text=BTN_ADD_CLIENT)])
+        rows.append([KeyboardButton(text=CLASSIC_LABELS[BTN_ADD_CLIENT])])
     if is_admin:
         rows.append(
             [KeyboardButton(text=BTN_DRIFT), KeyboardButton(text=BTN_OPERATORS)]
@@ -165,32 +172,18 @@ def client_actions_keyboard(
 
 
 def rotate_confirm_keyboard(pubkey: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="✅ Подтвердить",
-                    callback_data=build_callback_data(CB_ROTATE_CONFIRM, pubkey),
-                ),
-                InlineKeyboardButton(
-                    text="❌ Отмена",
-                    callback_data=validate_callback_data(CB_ROTATE_CANCEL),
-                ),
-            ]
-        ]
-    )
+    return confirm_keyboard("Сменить ключи", CB_ROTATE_CANCEL, CB_ROTATE_CONFIRM, pubkey)
 
 
 def remove_confirm_keyboard(pubkey: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Отмена", callback_data=CB_REMOVE_CANCEL)],
-            [InlineKeyboardButton(
-                text="Удалить клиента",
-                callback_data=build_callback_data(CB_REMOVE_CONFIRM, pubkey),
-            )],
-        ]
-    )
+    return confirm_keyboard("Удалить клиента", CB_REMOVE_CANCEL, CB_REMOVE_CONFIRM, pubkey)
+
+
+def confirm_keyboard(label: str, cancel: str, confirm: str, target: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Отмена", callback_data=validate_callback_data(cancel))],
+        [InlineKeyboardButton(text=label, callback_data=build_callback_data(confirm, target))],
+    ])
 
 
 def clients_pagination_keyboard(page: int, total_pages: int) -> InlineKeyboardMarkup | None:
@@ -226,7 +219,7 @@ def add_client_cancel_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="❌ Отмена",
+                    text="Отмена",
                     callback_data=validate_callback_data(CB_ADDCLIENT_CANCEL),
                 )
             ]
@@ -257,7 +250,7 @@ def operators_footer_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="➕ Добавить оператора",
+                    text="Добавить оператора",
                     callback_data=validate_callback_data(CB_USER_ADD_START),
                 )
             ]
@@ -270,7 +263,7 @@ def add_user_cancel_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="❌ Отмена",
+                    text="Отмена",
                     callback_data=validate_callback_data(CB_USER_ADD_CANCEL),
                 )
             ]
@@ -301,7 +294,7 @@ def add_user_pick_keyboard() -> ReplyKeyboardMarkup:
 def add_user_role_keyboard(user_id: int, *, allow_admin: bool = True) -> InlineKeyboardMarkup:
     role_row = [
         InlineKeyboardButton(
-            text="user",
+            text="Пользователь",
             callback_data=build_callback_data(CB_USER_ADD_ROLE, user_id, "user"),
         ),
     ]
@@ -309,7 +302,7 @@ def add_user_role_keyboard(user_id: int, *, allow_admin: bool = True) -> InlineK
         role_row.insert(
             0,
             InlineKeyboardButton(
-                text="admin",
+                text="Администратор",
                 callback_data=build_callback_data(CB_USER_ADD_ROLE, user_id, "admin"),
             ),
         )
@@ -318,7 +311,7 @@ def add_user_role_keyboard(user_id: int, *, allow_admin: bool = True) -> InlineK
             role_row,
             [
                 InlineKeyboardButton(
-                    text="❌ Отмена",
+                    text="Отмена",
                     callback_data=validate_callback_data(CB_USER_ADD_CANCEL),
                 )
             ],
@@ -327,20 +320,7 @@ def add_user_role_keyboard(user_id: int, *, allow_admin: bool = True) -> InlineK
 
 
 def operator_remove_confirm_keyboard(user_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="✅ Удалить",
-                    callback_data=build_callback_data(CB_USER_REMOVE_CONFIRM, user_id),
-                ),
-                InlineKeyboardButton(
-                    text="❌ Отмена",
-                    callback_data=validate_callback_data(CB_USER_REMOVE_CANCEL),
-                ),
-            ]
-        ]
-    )
+    return confirm_keyboard("Удалить оператора", CB_USER_REMOVE_CANCEL, CB_USER_REMOVE_CONFIRM, str(user_id))
 
 
 _CALLBACK_PREFIXES = (

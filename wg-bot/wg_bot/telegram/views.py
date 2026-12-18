@@ -1,12 +1,13 @@
 """Inline screens. Client callbacks carry the public key, filter and page."""
 
+from collections import Counter
+
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from wg_bot.peers.listing import paginate_clients
 from wg_bot.telegram.keyboards import (
     BTN_HELP,
-    BTN_OPERATORS,
     BTN_VPN_LOAD,
     CB_REMOVE_ASK,
     CB_ROTATE_ASK,
@@ -23,12 +24,15 @@ def keyboard(*rows):
     return InlineKeyboardMarkup(inline_keyboard=list(rows))
 
 
-async def present(message: Message, text: str, markup: InlineKeyboardMarkup, *, edit: bool):
-    if not edit:
-        await message.answer(text, reply_markup=markup)
+async def present(
+    message: Message, text: str, markup: InlineKeyboardMarkup, *, edit: bool, html: bool = False
+):
+    options = {"reply_markup": markup, "parse_mode": "HTML" if html else None}
+    if not edit or (isinstance(message, Message) and (message.photo or message.document)):
+        await message.answer(text, **options)
         return
     try:
-        await message.edit_text(text, reply_markup=markup)
+        await message.edit_text(text, **options)
     except TelegramBadRequest as exc:
         if "message is not modified" in exc.message.lower():
             return
@@ -40,7 +44,7 @@ async def present(message: Message, text: str, markup: InlineKeyboardMarkup, *, 
             )
         ):
             raise
-        await message.answer(text, reply_markup=markup)
+        await message.answer(text, **options)
 
 
 def status_keyboard(admin: bool):
@@ -56,8 +60,8 @@ def status_keyboard(admin: bool):
 def more_keyboard():
     return keyboard(
         [button(BTN_VPN_LOAD, "ui:load")],
-        [button("Проверить расхождения", "ui:drift")],
-        [button(BTN_OPERATORS, "ui:operators:0")],
+        [button("Диагностика", "ui:diagnostics")],
+        [button("Операторы", "ui:operators:0")],
         [button(BTN_HELP, "ui:help")],
         [button("К статусу", "ui:status")],
     )
@@ -79,9 +83,9 @@ def client_list(clients, threshold, page=0, scope="all", *, search=False):
         clients = [c for c in clients if c["pubkey"] in online]
     group, page, total = paginate_clients(clients, page)
     title = "Результаты поиска" if search else "Клиенты"
-    text = f"👥 {title} · {len(clients)}\nВ сети {len(online)} · Не в сети {len(clients) - len(online)}"
+    text = f"<b>{title} · {len(clients)}</b>\n\nВ сети {len(online)} · Не в сети {len(clients) - len(online)}"
     if scope == "online":
-        text = f"🟢 Клиенты в сети · {len(clients)}"
+        text = f"🟢 <b>Клиенты в сети · {len(clients)}</b>"
     if not clients:
         text += (
             "\n\nСейчас никто не подключён."
@@ -89,11 +93,13 @@ def client_list(clients, threshold, page=0, scope="all", *, search=False):
             else "\n\nДобавьте первого клиента."
         )
     rows = []
+    names = Counter(" ".join(c["name"].split())[:30] for c in clients)
     for c in group:
-        mark = "🟢" if c["pubkey"] in online else "⚪"
-        name = " ".join(c["name"].split())[:36]
-        address = (c["ip"] or c["ip_v6"] or c["pubkey"][:8]).split(",")[0]
-        rows.append([button(f"{mark} {name} · {address}", "ui:card", scope, page, c["pubkey"])])
+        state = "в сети" if c["pubkey"] in online else "офлайн"
+        name = " ".join(c["name"].split())[:30]
+        if names[name] > 1 or not name:
+            name = f"{name[:18]} · {c['ip'] or c['pubkey'][:8]}"
+        rows.append([button(f"{name} · {state}", "ui:card", scope, page, c["pubkey"])])
     if search and total > 1:
         text += f"\nПоказаны первые {len(group)}. Уточните запрос."
     elif total > 1:
@@ -121,6 +127,28 @@ def card_keyboard(c, scope, page, *, manage, settings):
         if manage and local:
             rows.append([button("Получить профиль", "profile", key)])
         if manage:
-            rows.append([button("Управление", "ui:edit", scope, page, key)])
+            rows.append([button("Управление клиентом", "ui:edit", scope, page, key)])
     rows.append([button("К списку", "ui:list", scope, page)])
     return keyboard(*rows)
+
+
+def help_screen(admin: bool):
+    text = (
+        "<b>Как подключиться</b>\n\n"
+        "Добавьте клиента и укажите имя устройства. "
+        "Импортируйте файл .conf в приложение VPN или отсканируйте QR-код.\n\n"
+        "<i>Храните файл и QR-код в секрете.</i>"
+    )
+    return text, keyboard(
+        [button("Добавить клиента", "ui:add")],
+        [button("Все команды", "ui:commands")],
+        [button("К управлению", "ui:more")] if admin else [button("К статусу", "ui:status")],
+    )
+
+
+def clients_back():
+    return keyboard([button("К списку", "ui:list:all:0")])
+
+
+def operators_back():
+    return keyboard([button("К операторам", "ui:operators:0")])
