@@ -3,6 +3,7 @@
 from colorsys import hsv_to_rgb
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from itertools import accumulate
 from math import ceil
 
 from PIL import Image, ImageDraw, ImageFont
@@ -173,6 +174,75 @@ def vpn_load_png(report, names, direction):
         x, y = 55 + index % columns * 516, 927 + index // columns * 39
         draw.line((x, y, x + 24, y), fill=color, width=5)
         draw.text((x + 35, y), label + suffix, font=legend, fill=INK, anchor="lm")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+def cumulative_traffic(report):
+    """Return measured byte totals at each bucket boundary, starting at zero."""
+    series = []
+    for client in sorted(report["clients"], key=lambda item: item["public_key"]):
+        samples = client["series"]
+        if any(point is not None for point in samples):
+            totals = list(accumulate(
+                (point["rx"] + point["tx"] if point is not None else 0 for point in samples),
+                initial=0,
+            ))
+            series.append((client["public_key"], totals))
+    return series
+
+
+def cumulative_traffic_png(report, names, series, format_bytes):
+    """Draw cumulative volumes as stacked steps, adding bytes at the end of each bucket."""
+    columns = 3
+    image = Image.new("RGB", (1600, 715 + ceil(len(series) / columns) * 39), BACKGROUND)
+    draw = ImageDraw.Draw(image)
+    axis, heading, legend = chart_font(27), chart_font(38), chart_font(25)
+    left, top, right, bottom = 220, 100, 1545, 590
+    total = sum(values[-1] for _, values in series)
+    maximum = total or 1
+    bucket_count = (report["end"] - report["start"]) // report["resolution"]
+    draw.text((left, 32), "Накопленный трафик по клиентам", font=heading, fill=INK)
+
+    def boundary(values):
+        path = [(left, bottom - values[0] / maximum * (bottom - top))]
+        for index, value in enumerate(values[1:], 1):
+            x = left + index / bucket_count * (right - left)
+            path.extend([(x, path[-1][1]), (x, bottom - value / maximum * (bottom - top))])
+        return path
+
+    base = [0] * (bucket_count + 1)
+    lower = boundary(base)
+    for index, (_, values) in enumerate(series):
+        base = [below + value for below, value in zip(base, values, strict=True)]
+        upper = boundary(base)
+        if values[-1]:
+            draw.polygon(upper + lower[::-1], fill=_client_color(index))
+        lower = upper
+
+    for step in range(5):
+        y = bottom - (bottom - top) * step / 4
+        draw.line((left, y, right, y), fill=GRID if not step else "#637d96", width=1)
+        value = total * step / 4
+        draw.text((left - 15, y), format_bytes(value), font=axis, fill=INK, anchor="rm")
+        x = left + (right - left) * step / 4
+        stamp = datetime.fromtimestamp(
+            report["start"] + (report["end"] - report["start"]) * step / 4, MOSCOW,
+        )
+        anchor = "lt" if step == 0 else "rt" if step == 4 else "mt"
+        draw.text((x, bottom + 20), f"{stamp:%d.%m %H:%M}", font=axis, fill=INK, anchor=anchor)
+    draw.text((left, 657), "МСК · От клиентов и к клиентам", font=axis, fill=INK)
+
+    for index, (key, values) in enumerate(series):
+        x, y = 55 + index % columns * 516, 721 + index // columns * 39
+        label = " ".join(names.get(key, "").split()) or key[:12]
+        suffix = f" · {format_bytes(values[-1])}"
+        while draw.textlength(label + suffix, font=legend) > 445:
+            label = label[:-2].rstrip("…") + "…"
+        draw.rectangle((x, y + 3, x + 23, y + 25), fill=_client_color(index))
+        draw.text((x + 35, y), label + suffix, font=legend, fill=INK)
+
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()

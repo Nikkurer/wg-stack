@@ -14,7 +14,14 @@ from aiogram.types import (
     Message,
 )
 
-from wg_bot.load_chart import DIRECTIONS, MOSCOW, load_rates, vpn_load_png
+from wg_bot.load_chart import (
+    DIRECTIONS,
+    MOSCOW,
+    cumulative_traffic,
+    cumulative_traffic_png,
+    load_rates,
+    vpn_load_png,
+)
 from wg_bot.peers.service import ClientService, ClientServiceError
 from wg_bot.telegram import views
 from wg_bot.telegram.handlers.peers import format_bytes
@@ -88,6 +95,9 @@ async def cb_vpn_load(callback: CallbackQuery, service: ClientService, um: UserM
         await _show_report(
             callback.message, service, period, mode, edit=bool(page_arg), page=page,
         )
+    elif mode == "cumulative" and not page_arg:
+        await callback.answer()
+        await _show_report(callback.message, service, period, mode, edit=bool(callback.message.photo))
     elif mode in DIRECTIONS and not page_arg:
         await callback.answer()
         await _show_report(callback.message, service, period, mode, edit=True)
@@ -118,19 +128,37 @@ async def _show_report(message, service, period, direction, *, edit=False, page=
         else:
             await message.answer(body, parse_mode="HTML", reply_markup=markup, protect_content=True)
         return
-    png = await asyncio.to_thread(vpn_load_png, report, names, direction)
-    totals, _ = load_rates(report, direction)
-    speed = (
-        f"{totals[-1]:.3g} Мбит/с" if totals and totals[-1] is not None else "Нет свежего замера"
-    )
-    caption = (
-        f"<b>{speed}</b> · {DIRECTIONS[direction]}\n"
-        f"За последние {report['resolution'] // 60} мин по доступным замерам\n\n"
-        f"Нагрузка VPN · {PERIODS[period]}\n"
-        f"<i>{start:%d.%m %H:%M} – {end:%d.%m %H:%M} МСК</i>"
-    )
-    photo = BufferedInputFile(png, filename="vpn-load.png")
-    markup = _keyboard(period, direction)
+    interval = f"<i>{start:%d.%m %H:%M} – {end:%d.%m %H:%M} МСК</i>"
+    if direction == "cumulative":
+        series = cumulative_traffic(report)
+        total = sum(values[-1] for _, values in series)
+        headline = f"Всего по всем клиентам · {format_bytes(total)}" if series else "За этот период замеров нет"
+        caption = (
+            f"<b>{headline}</b>\n"
+            f"Накопленный трафик · {PERIODS[period]}\n{interval}\n"
+            "Учтены завершённые интервалы с замерами. Верхняя граница — сумма по клиентам."
+        )
+        png = await asyncio.to_thread(cumulative_traffic_png, report, names, series, format_bytes)
+        photo = BufferedInputFile(png, filename="cumulative-traffic.png")
+        markup = views.keyboard(
+            [views.button(label, CB_LOAD, item, "cumulative")
+             for item, label in PERIODS.items() if item != period],
+            [views.button("Обновить", CB_LOAD, period, "cumulative"),
+             views.button("К сводке", CB_LOAD, period, "traffic")],
+        )
+    else:
+        png = await asyncio.to_thread(vpn_load_png, report, names, direction)
+        totals, _ = load_rates(report, direction)
+        speed = (
+            f"{totals[-1]:.3g} Мбит/с" if totals and totals[-1] is not None else "Нет свежего замера"
+        )
+        caption = (
+            f"<b>{speed}</b> · {DIRECTIONS[direction]}\n"
+            f"За последние {report['resolution'] // 60} мин по доступным замерам\n\n"
+            f"Нагрузка VPN · {PERIODS[period]}\n{interval}"
+        )
+        photo = BufferedInputFile(png, filename="vpn-load.png")
+        markup = _keyboard(period, direction)
     if edit:
         await message.edit_media(
             InputMediaPhoto(media=photo, caption=caption, parse_mode="HTML"), reply_markup=markup
@@ -189,4 +217,5 @@ def _traffic_summary(report, names, period, page, start, end):
         if page < last_page:
             pagination.append(views.button("Далее", CB_LOAD, period, "traffic", page + 1))
         rows.append(pagination)
+    rows.append([views.button("Накопительный график", CB_LOAD, period, "cumulative")])
     return "\n".join(lines), views.keyboard(*rows)

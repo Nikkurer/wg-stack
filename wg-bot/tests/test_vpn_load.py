@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from PIL import Image
 
-from wg_bot.load_chart import _smooth_run, load_rates, vpn_load_png
+from wg_bot.load_chart import _smooth_run, cumulative_traffic, load_rates, vpn_load_png
 from wg_bot.telegram.command_menu import ADMIN_COMMANDS, VIEWER_COMMANDS
 from wg_bot.telegram.handlers import load
 from wg_bot.telegram.keyboards import BTN_VPN_LOAD, main_menu
@@ -110,3 +110,30 @@ async def test_client_traffic_summary_ranks_measured_clients(monkeypatch, report
     assert "От клиентов 21.46 MiB · К клиентам 22.41 MiB" in body
     assert "missing" not in body
     assert message.answer.call_args.kwargs["protect_content"]
+    keyboard = message.answer.call_args.kwargs["reply_markup"].inline_keyboard
+    assert keyboard[-1][0].callback_data == "vpn-load:24h:cumulative"
+
+
+@pytest.mark.asyncio
+async def test_cumulative_traffic_plot_uses_measured_bytes(monkeypatch, report):
+    report["clients"][1]["series"][1] = {"rx": 0, "tx": 1_000_000}
+    report["clients"].append({"public_key": "missing", "series": [None] * 3})
+    assert cumulative_traffic(report) == [
+        ("one", [0, 22_500_000, 22_500_000, 22_500_000]),
+        ("two", [0, 22_500_000, 23_500_000, 23_500_000]),
+    ]
+    monkeypatch.setattr(load, "fetch_vpn_load", AsyncMock(return_value=report))
+    service = SimpleNamespace(
+        cfg=SimpleNamespace(wg_mon_socket="/mon.sock"),
+        list_clients_merged=AsyncMock(return_value=[]),
+    )
+    message = SimpleNamespace(answer_photo=AsyncMock())
+    await load._show_report(message, service, "24h", "cumulative")
+
+    photo, = message.answer_photo.call_args.args
+    options = message.answer_photo.call_args.kwargs
+    assert "Всего по всем клиентам · 43.87 MiB" in options["caption"]
+    assert options["protect_content"]
+    with Image.open(BytesIO(photo.data)) as image:
+        assert image.format == "PNG"
+        assert image.getpixel((1400, 400)) != image.getpixel((1400, 200))
