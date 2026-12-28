@@ -233,15 +233,21 @@ def cumulative_traffic_png(report, names, series, format_bytes):
         anchor = "lt" if step == 0 else "rt" if step == 4 else "mt"
         draw.text((x, bottom + 20), f"{stamp:%d.%m %H:%M}", font=axis, fill=INK, anchor=anchor)
     draw.text((left, 657), "МСК · От клиентов и к клиентам", font=axis, fill=INK)
+    draw.text((55, 692), "Линии под графиком — в масштабе каждого клиента", font=legend, fill=INK)
 
     for index, (key, values) in enumerate(series):
         x, y = 55 + index % columns * 516, 721 + index // columns * 39
         label = " ".join(names.get(key, "").split()) or key[:12]
         suffix = f" · {format_bytes(values[-1])}"
-        while draw.textlength(label + suffix, font=legend) > 445:
+        while draw.textlength(label + suffix, font=legend) > 360:
             label = label[:-2].rstrip("…") + "…"
-        draw.rectangle((x, y + 3, x + 23, y + 25), fill=_client_color(index))
-        draw.text((x + 35, y), label + suffix, font=legend, fill=INK)
+        color = _client_color(index)
+        points = [
+            (x + step * 95 / bucket_count, y + 23 - value * 19 / (values[-1] or 1))
+            for step, value in enumerate(values)
+        ]
+        draw.line(points, fill=color, width=3)
+        draw.text((x + 108, y), label + suffix, font=legend, fill=INK)
 
     output = BytesIO()
     image.save(output, format="PNG")
