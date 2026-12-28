@@ -106,5 +106,7 @@ async def test_client_traffic_summary_ranks_measured_clients(monkeypatch, report
     assert "1. <b>&lt;Телефон&gt;</b>" in body
     assert "2. <b>one…</b>" in body
     assert "(66%)" in body
+    assert "Всего по всем клиентам · 43.87 MiB" in body
+    assert "От клиентов 21.46 MiB · К клиентам 22.41 MiB" in body
     assert "missing" not in body
     assert message.answer.call_args.kwargs["protect_content"]

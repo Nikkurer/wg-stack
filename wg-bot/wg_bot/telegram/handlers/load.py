@@ -159,6 +159,13 @@ def _traffic_summary(report, names, period, page, start, end):
         f"<i>{start:%d.%m %H:%M} – {end:%d.%m %H:%M} МСК</i>",
         "Учтены завершённые интервалы с замерами. В скобках — покрытие периода.",
     ]
+    if clients:
+        total_rx = sum(rx for _, rx, _, _ in clients)
+        total_tx = sum(tx for _, _, tx, _ in clients)
+        lines.extend([
+            f"\n<b>Всего по всем клиентам · {format_bytes(total_rx + total_tx)}</b>",
+            f"От клиентов {format_bytes(total_rx)} · К клиентам {format_bytes(total_tx)}",
+        ])
     for pos, (key, rx, tx, count) in enumerate(clients[offset:offset + PAGE_SIZE], offset + 1):
         name = " ".join(names.get(key, f"{key[:8]}…").split())
         name = escape(name if len(name) <= 64 else name[:63] + "…")
