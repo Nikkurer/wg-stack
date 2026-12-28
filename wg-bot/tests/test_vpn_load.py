@@ -65,7 +65,7 @@ async def test_vpn_load_blocks_menu_and_callbacks(admin, chat, monkeypatch):
     um = SimpleNamespace(is_admin=lambda _: admin)
     user = SimpleNamespace(id=1)
     message = SimpleNamespace(chat=SimpleNamespace(type=chat), from_user=user, answer=AsyncMock())
-    callback = SimpleNamespace(message=message, from_user=user, data="vpn-load:24h:both", answer=AsyncMock())
+    callback = SimpleNamespace(message=message, from_user=user, data="vpn-load:24h:traffic:1", answer=AsyncMock())
     await load.show_vpn_load(message, None, um)
     await load.cb_vpn_load(callback, None, um)
     message.answer.assert_awaited_once()
@@ -85,3 +85,26 @@ async def test_vpn_load_refresh_edits_media_with_selected_options(monkeypatch, r
     assert "К клиентам" in media.caption
     keyboard = message.edit_media.call_args.kwargs["reply_markup"].inline_keyboard
     assert keyboard[-1][0].callback_data == "vpn-load:1h:tx"
+    assert keyboard[-2][0].callback_data == "vpn-load:1h:traffic"
+
+
+@pytest.mark.asyncio
+async def test_client_traffic_summary_ranks_measured_clients(monkeypatch, report):
+    report["clients"][1]["series"][1] = {"rx": 0, "tx": 1_000_000}
+    report["clients"].append({"public_key": "missing", "series": [None, None, None]})
+    monkeypatch.setattr(load, "fetch_vpn_load", AsyncMock(return_value=report))
+    service = SimpleNamespace(
+        cfg=SimpleNamespace(wg_mon_socket="/mon.sock"),
+        list_clients_merged=AsyncMock(return_value=[
+            {"pubkey": "two", "display_name": "<Телефон>"},
+        ]),
+    )
+    message = SimpleNamespace(answer=AsyncMock())
+    await load._show_report(message, service, "24h", "traffic")
+
+    body, = message.answer.call_args.args
+    assert "1. <b>&lt;Телефон&gt;</b>" in body
+    assert "2. <b>one…</b>" in body
+    assert "(66%)" in body
+    assert "missing" not in body
+    assert message.answer.call_args.kwargs["protect_content"]
