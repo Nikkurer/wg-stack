@@ -29,6 +29,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="drift", description="Проверить расхождения с WireGuard"),
     BotCommand(command="listusers", description="Управление операторами"),
     BotCommand(command="health", description="Проверки VPN и маршрутизации"),
+    BotCommand(command="routes", description="Домены через EU"),
     BotCommand(command="vpnload", description="Нагрузка VPN"),
     BotCommand(command="help", description="Справка по командам"),
 ]

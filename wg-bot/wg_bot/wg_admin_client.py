@@ -94,6 +94,9 @@ class WgAdminClient:
             await self._client.aclose()
             self._client = None
 
+    async def eu_routes(self, action="list", name=""):
+        return await self._request("POST", "/routes/eu", json={"action": action, "name": name})
+
     async def add_peer(
         self,
         public_key: str,

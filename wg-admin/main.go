@@ -159,6 +159,7 @@ func main() {
 	mux.HandleFunc("/interface/down", api.RequireAllowedUID(allowed, logger, apiHandler.DownInterface))
 	mux.HandleFunc("/interface/status", apiHandler.InterfaceStatus)
 	mux.HandleFunc("/ip/allocated", apiHandler.ListAllocatedIPs)
+	mux.HandleFunc("/routes/eu", api.RequireAllowedUID(allowed, logger, apiHandler.EURoutes))
 
 	server := &http.Server{
 		Handler:      mux,

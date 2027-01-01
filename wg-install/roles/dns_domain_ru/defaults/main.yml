@@ -29,3 +29,8 @@ domain_ru_verify_test_ip: "203.0.113.50"
 
 # Optional future external list (unused until set)
 domain_ru_tld_url: ""
+
+# Exact DNS names whose public IPv4 addresses must use the EU exit.
+domain_force_eu: []
+domain_force_eu_managed: false
+domain_force_eu_dir: "{{ wg_admin_config_dir | default('/etc/wireguard/wg-admin') }}/force-eu"

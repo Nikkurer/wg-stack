@@ -1,6 +1,6 @@
 services:
   wg-bot:
-{% if wg_artifact_source | default('local') == 'release' %}
+{% if wg_bot_artifact_source | default(wg_artifact_source | default('local')) == 'release' %}
     image: "ghcr.io/nikkurer/wg-bot:{{ wg_bot_release_version }}"
 {% elif wg_bot_local_image %}
     image: {{ wg_bot_local_image | to_json }}

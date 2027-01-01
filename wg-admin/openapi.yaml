@@ -46,6 +46,50 @@ tags:
     description: Управление IP-адресами
 
 paths:
+  /routes/eu:
+    post:
+      summary: Управление доменными исключениями для выхода через EU
+      x-require-allowed-uid: true
+      description: |
+        Требует управляемого режима wg-force-eu. Для add, check и remove
+        передайте точное имя в ASCII без схемы и пути. Проверка HTTPS
+        выполняется VPN-клиентом для первого IPv4 без перехода по редиректам.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [list, add, remove, refresh, check]}
+                name: {type: string, maxLength: 253}
+      responses:
+        '200':
+          description: Текущее состояние доменов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {const: ok}
+                  data:
+                    type: object
+                    properties:
+                      http: {type: integer, description: Ноль при ошибке соединения}
+                      domains:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name: {type: string}
+                            ips: {type: array, items: {type: string, format: ipv4}}
+                            active: {type: boolean}
+                            stale: {type: boolean}
+        '400': {description: Неверная операция или имя}
+        '403': {description: Нет доступа к API}
+        '422': {description: Домен отсутствует или нет публичного IPv4 либо список заполнен}
+        '500': {description: Сбой обработки. Перед повтором перечитайте список.}
   /peer/add:
     post:
       tags: [peers]

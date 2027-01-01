@@ -3,6 +3,7 @@
   ansible.builtin.import_role:
     name: wg_release_binary
   vars:
+    wg_binary_source: "{{ wg_admin_artifact_source | default(wg_artifact_source | default('local')) }}"
     wg_binary_name: wg-admin
     wg_binary_component: wg-admin
     wg_binary_version: "{{ wg_tools_release_version }}"

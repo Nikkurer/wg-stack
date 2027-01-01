@@ -60,6 +60,7 @@ def status_keyboard(admin: bool):
 def more_keyboard():
     return keyboard(
         [button(BTN_VPN_LOAD, "ui:load")],
+        [button("🌍 Маршрутизация", "eu:page:0")],
         [button("Диагностика", "ui:diagnostics")],
         [button("Операторы", "ui:operators:0")],
         [button(BTN_HELP, "ui:help")],

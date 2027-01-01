@@ -54,6 +54,7 @@ from wg_bot.telegram.handlers.peers import (
     cmd_rotateclient,
     fsm_addclient_name,
 )
+from wg_bot.telegram.handlers.routes import RouteInput, cb_routes, cmd_routes, enter_domain
 from wg_bot.telegram.handlers.status import (
     cmd_drift,
     cmd_status,
@@ -199,6 +200,8 @@ async def main():
     dp.message.outer_middleware(PrivateChatMiddleware())
     dp.callback_query.outer_middleware(PrivateChatMiddleware())
 
+    dp.message.register(partial(cmd_routes, api=wg_admin, um=um), Command("routes"))
+    dp.callback_query.register(partial(cb_routes, api=wg_admin, um=um), F.data.startswith("eu:"))
     dp.message.register(partial(cmd_health, cfg=bot_cfg, um=um), Command("health"))
     dp.message.register(partial(cmd_start, um=um, service=service, wg_admin=wg_admin), Command("start"))
     dp.message.register(partial(cmd_help, um=um), Command("help"))
@@ -305,6 +308,9 @@ async def main():
         F.text.in_(ADMIN_MENU_BUTTONS),
     )
 
+    dp.message.register(
+        partial(enter_domain, api=wg_admin, um=um), StateFilter(RouteInput.domain), F.text
+    )
     dp.callback_query.register(
         partial(cb_navigation, service=service, wg_admin=wg_admin, um=um),
         F.data.startswith("ui:"),

@@ -1,0 +1,87 @@
+---
+- name: Validate EU exception names
+  ansible.builtin.assert:
+    that:
+      - domain_force_eu | type_debug == 'list'
+      - domain_force_eu | reject('match', '^(?:[a-zA-Z0-9][a-zA-Z0-9-]{0,62}[.])+[a-zA-Z]{2,63}$') | list | length == 0
+
+- name: Check for an existing EU exception service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/wg-force-eu.service
+  register: force_eu_unit
+
+- name: Reconcile EU exceptions including removal of the last name
+  when: domain_force_eu_managed | bool or domain_force_eu | length > 0 or force_eu_unit.stat.exists
+  block:
+    - name: Install route helper and timer
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "{{ item.mode }}"
+        owner: root
+        group: root
+      loop:
+        - {src: wg_force_eu.py, dest: /usr/local/bin/wg_force_eu.py, mode: '0755'}
+        - {src: wg-force-eu.timer, dest: /etc/systemd/system/wg-force-eu.timer, mode: '0644'}
+
+    - name: Set up API-managed domain storage
+      when: domain_force_eu_managed | bool
+      block:
+        - name: Create private storage
+          ansible.builtin.file:
+            path: "{{ domain_force_eu_dir }}"
+            state: directory
+            mode: "0700"
+            owner: root
+            group: root
+
+        - name: Seed the domain list once without overwriting operator edits
+          ansible.builtin.copy:
+            dest: "{{ domain_force_eu_dir }}/domains.json"
+            content: "{{ dict.fromkeys(domain_force_eu, {}) | to_json }}"
+            force: false
+            mode: "0600"
+            owner: root
+            group: root
+
+        - name: Install trusted routing parameters
+          ansible.builtin.copy:
+            dest: /etc/wg-force-eu.json
+            content: "{{ settings | to_json }}"
+            owner: root
+            group: root
+            mode: "0600"
+          vars:
+            settings:
+              table: "{{ wg_vpn_table_name }}"
+              gateway: "{{ wg_tunnel_gw4 }}"
+              dns: "{{ domain_ru_dns_address }}"
+              source: "{{ domain_ru_client_route_src }}"
+              state: "{{ domain_force_eu_dir }}/domains.json"
+
+    - name: Disable API management when opting out
+      ansible.builtin.file:
+        path: /etc/wg-force-eu.json
+        state: absent
+      when: not domain_force_eu_managed | bool
+
+    - name: Configure explicit EU routes
+      ansible.builtin.template:
+        src: wg-force-eu.service.j2
+        dest: /etc/systemd/system/wg-force-eu.service
+        mode: '0644'
+        owner: root
+        group: root
+
+    - name: Schedule DNS refresh while exceptions exist
+      ansible.builtin.systemd_service:
+        name: wg-force-eu.timer
+        daemon_reload: true
+        enabled: "{{ domain_force_eu_managed | bool or domain_force_eu | length > 0 }}"
+        state: "{{ 'started' if domain_force_eu_managed | bool or domain_force_eu | length > 0 else 'stopped' }}"
+
+    - name: Apply the current list immediately
+      ansible.builtin.systemd_service:
+        name: wg-force-eu.service
+        state: started
+      when: not ansible_check_mode

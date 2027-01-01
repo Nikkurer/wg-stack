@@ -1,0 +1,18 @@
+[Unit]
+Description=Refresh VPN domain exceptions via EU
+After=network-online.target dnsmasq.service wg-policy-routing.service amneziawg-wg-ru-eu.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+{% if domain_force_eu_managed %}
+ReadWritePaths={{ domain_force_eu_dir }}
+ExecStart=/usr/local/bin/wg_force_eu.py --managed refresh
+{% else %}
+ExecStart=/usr/local/bin/wg_force_eu.py {{ wg_vpn_table_name }} {{ wg_tunnel_gw4 }} {{ domain_ru_dns_address }} {{ domain_force_eu | join(' ') }}
+{% endif %}
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

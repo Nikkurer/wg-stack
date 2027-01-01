@@ -127,3 +127,7 @@
       ansible.builtin.systemd:
         name: wg-domain-routes.service
         state: restarted
+
+    - name: Manage explicit EU exceptions
+      ansible.builtin.import_tasks: force_eu.yml
+      tags: [domain_force_eu]
