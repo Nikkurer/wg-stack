@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -45,6 +46,31 @@ class ForceEU(unittest.TestCase):
             self.run.side_effect = [result, json.dumps([self.row])]
             with self.assertRaises(SystemExit):
                 self.sync("a.example")
+
+
+class HTTPSProbe(unittest.TestCase):
+    def test_bounded_get_keeps_real_http_status(self):
+        for status in ("200", "302", "403", "503"):
+            with self.subTest(status=status), patch.object(eu, "run") as run:
+                run.side_effect = subprocess.CalledProcessError(63, "curl", output=status)
+                self.assertEqual(eu.probe("a.example", "8.8.8.8"), int(status))
+                args = run.call_args.args
+                self.assertEqual(args[args.index("--max-filesize") + 1], "1")
+                for flag in ("--head", "--insecure", "-k", "-L", "--range"):
+                    self.assertNotIn(flag, args)
+
+    def test_empty_body_and_invalid_responses(self):
+        with patch.object(eu, "run", side_effect=["204", "000", "100", "200junk"]):
+            self.assertEqual([eu.probe("a.example", "8.8.8.8") for _ in range(4)],
+                             [204, 0, 0, 0])
+
+    def test_real_failures_are_not_success(self):
+        for error in (subprocess.CalledProcessError(63, "curl", output="000"),
+                      subprocess.CalledProcessError(60, "curl", output="000"),
+                      subprocess.CalledProcessError(28, "curl", output="000"),
+                      subprocess.TimeoutExpired("docker", 7)):
+            with patch.object(eu, "run", side_effect=error):
+                self.assertEqual(eu.probe("a.example", "8.8.8.8"), 0)
 
 
 class ManagedRoutes(unittest.TestCase):

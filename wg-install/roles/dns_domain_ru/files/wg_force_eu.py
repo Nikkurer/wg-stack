@@ -14,6 +14,7 @@ import sys
 PROTO = "196"  # Reserved for this helper in the VPN table.
 METRIC = "15"
 DEV = "wg-ru-eu"
+CURL_FILESIZE_EXCEEDED = 63
 
 
 def run(*args):
@@ -101,13 +102,20 @@ def probe(name, ip):
     address = ipaddress.IPv4Address(ip)
     if not address.is_global or address.is_multicast:
         raise ValueError("invalid probe address")
+    # Keep GET semantics (HEAD may return 405), but only measure the status.
+    # curl still writes the HTTP code when the body exceeds our one-byte cap.
     try:
         result = run("docker", "exec", "wg-health-client", "curl", "-q", "-4",
                      "--noproxy", "*", "--max-time", "4", "--resolve", f"{name}:443:{ip}",
-                     "-sS", "-o", "/dev/null", "-w", "%{http_code}", f"https://{name}/")
-        return int(result)
-    except (subprocess.SubprocessError, ValueError):
+                     "--max-filesize", "1", "-s", "-o", "/dev/null",
+                     "-w", "%{http_code}", f"https://{name}/")
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != CURL_FILESIZE_EXCEEDED:
+            return 0
+        result = exc.output
+    except subprocess.TimeoutExpired:
         return 0
+    return int(result) if re.fullmatch(r"[2-5][0-9]{2}", result or "") else 0
 
 
 def manage(cfg, action, name):
